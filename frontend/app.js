@@ -17,6 +17,7 @@ const ICONS = {
   clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5V12L15 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
   trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7H20M9 7V5h6v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   refresh: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5M20 4v4.5h-4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  sparkle: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
 };
 
 const SHADES_LINEN = [
@@ -355,7 +356,20 @@ function renderAiMarkdown(rawText) {
       if (!trimmed) return "";
       return trimmed
         .split(/\n{2,}/)
-        .map((para) => `<p dir="auto">${para.split("\n").map(formatInline).join("<br />")}</p>`)
+        .map((para) => {
+          const lines = para.split("\n");
+          const renderedLines = lines.map((ln) => {
+            const hMatch = ln.match(/^#{1,4}\s+(.+)$/);
+            if (hMatch) {
+              return `<h4 class="ai-md-heading" dir="auto">${formatInline(hMatch[1])}</h4>`;
+            }
+            return formatInline(ln);
+          });
+          if (renderedLines.length === 1 && renderedLines[0].startsWith("<h4 ")) {
+            return renderedLines[0];
+          }
+          return `<p dir="auto">${renderedLines.join("<br />")}</p>`;
+        })
         .join("");
     })
     .join("");
