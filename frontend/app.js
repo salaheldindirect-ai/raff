@@ -1691,8 +1691,8 @@ function renderSheetAiBox(item) {
           dir="auto"
           placeholder="${esc(
             isEn
-              ? "Ask AI: explain this library, get its GitHub link, install it..."
-              : "اكتب سؤالك للـ AI: اشرح المكتبة، هات لينكها، نزلها..."
+              ? "Ask about this video, its links, or install..."
+              : "اسأل المساعد عن هذا الفيديو أو اطلب تنزيل الأداة..."
           )}"
           ${state.sheetAiBusy ? "disabled" : ""}
         />
