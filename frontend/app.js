@@ -1597,8 +1597,8 @@ function renderSheetAiThreadHtml(itemId) {
             <button type="button" class="text-link-btn" data-ai-save-note="${idx}">${esc(isEn ? "+ Save to Notes" : "+ حفظ في الملاحظات")}</button>
             <button type="button" class="text-link-btn muted" data-ai-copy-reply="${idx}">${esc(isEn ? "Copy Reply" : "نسخ الإجابة")}</button>
             ${
-              turn.copyable_prompt
-                ? `<button type="button" class="text-link-btn muted" data-ai-copy-prompt="${idx}">${esc(isEn ? "Copy Prompt" : "نسخ الأمر للوكيل")}</button>`
+              turn.mode_used === "local_fallback" && turn.copyable_prompt
+                ? `<button type="button" class="text-link-btn muted" data-ai-copy-prompt="${idx}">${esc(isEn ? "Copy Prompt" : "نسخ الأمر لـ ChatGPT")}</button>`
                 : ""
             }
           </div>
@@ -1654,9 +1654,19 @@ function renderSheetAiBox(item) {
   return `
     <section class="sheet-ai-box" aria-label="Ask AI about this item">
       <div class="sheet-ai-head">
-        <div class="sheet-ai-title">
-          ${ICONS.sparkle}
-          <span>${esc(isEn ? "Ask AI about this video" : "اسأل الذكاء الاصطناعي عن هذا الفيديو")}</span>
+        <div class="sheet-ai-title-wrap">
+          <span class="sheet-ai-icon-badge" aria-hidden="true">${ICONS.sparkle}</span>
+          <div>
+            <div class="sheet-ai-title">
+              <span>${esc(isEn ? "AI Assistant for This Video" : "مساعد الذكاء الاصطناعي لهذا الفيديو")}</span>
+              <span class="sheet-ai-pill">AI</span>
+            </div>
+            <div class="sheet-ai-sub">${esc(
+              isEn
+                ? "Reads the full transcript, links & tools — ask or run installs"
+                : "يقرأ التفريغ الكامل والأدوات — اسأله، هات الروابط، أو نزّل المكتبة"
+            )}</div>
+          </div>
         </div>
         <select id="sheet-ai-agent" class="sheet-ai-agent-select" aria-label="AI Agent">
           ${agentOpts
@@ -1681,13 +1691,14 @@ function renderSheetAiBox(item) {
           dir="auto"
           placeholder="${esc(
             isEn
-              ? "Ask anything: explain library, get GitHub link, install it..."
-              : "اسأل أي شيء: اشرح المكتبة، هات لينكها، نزلها..."
+              ? "Ask AI: explain this library, get its GitHub link, install it..."
+              : "اكتب سؤالك للـ AI: اشرح المكتبة، هات لينكها، نزلها..."
           )}"
           ${state.sheetAiBusy ? "disabled" : ""}
         />
-        <button id="sheet-ai-send" type="submit" class="btn-accent btn-sm" ${state.sheetAiBusy ? "disabled" : ""}>
-          ${esc(isEn ? "Ask" : "اسأل")}
+        <button id="sheet-ai-send" type="submit" class="btn-accent sheet-ai-send-btn" ${state.sheetAiBusy ? "disabled" : ""}>
+          ${ICONS.sparkle}
+          <span>${esc(isEn ? "Ask AI" : "اسأل AI")}</span>
         </button>
       </form>
 
@@ -2003,7 +2014,6 @@ async function openItemSheet(itemId) {
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button type="button" id="sheet-add-todo-btn" class="btn-accent btn-sm">${state.lang === "en" ? "+ To-Do" : "+ للتودو"}</button>
       <button type="button" id="sheet-save-note-btn" class="btn-secondary btn-sm">${state.lang === "en" ? "Save Note" : "حفظ الملاحظة"}</button>
-      <button type="button" id="sheet-copy-agent-btn" class="btn-ghost btn-sm">${state.lang === "en" ? "Copy for AI" : "نسخ للوكيل"}</button>
     </div>
     <button type="button" id="sheet-delete-btn" class="btn-ghost btn-danger-ghost btn-sm" title="Delete">${ICONS.trash}</button>
   `;
@@ -2103,16 +2113,6 @@ async function openItemSheet(itemId) {
 
   document.getElementById("sheet-add-todo-btn")?.addEventListener("click", async () => {
     await addItemToTodo(item);
-  });
-
-  document.getElementById("sheet-copy-agent-btn")?.addEventListener("click", async () => {
-    const ctx = `# Raff Item #${item.id}\nTitle: ${title}\nCreator: ${author}\nURL: ${item.url}\nSummary: ${item.summary}\nTranscript:\n${item.transcript || item.caption || ""}`;
-    try {
-      await navigator.clipboard.writeText(ctx);
-      showToast(state.lang === "en" ? "Copied context for AI agent" : "تم نسخ سياق الفيديو لوكيلك الذكي");
-    } catch {
-      showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ للحافظة");
-    }
   });
 
   document.getElementById("sheet-delete-btn")?.addEventListener("click", async () => {
