@@ -6,15 +6,18 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import subprocess
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import requests
 
 from backend.config import detect_available_clis, load_settings
-from backend.database import get_stats, list_items
+from backend.database import get_item, get_stats, list_items
 from backend.search_engine import deep_search
 
 CLI_PRIORITY = ("claude", "codex", "opencode", "gemini")
@@ -151,47 +154,118 @@ def _format_detailed_local_answer(
     return "\n".join(parts)
 
 
-def _resolve_agent_cli(requested: str) -> str | None:
-    if requested and requested != "auto":
-        return requested if shutil.which(requested) else None
+def _candidate_clis(requested: str) -> list[str]:
+    ordered: list[str] = []
+    if requested and requested not in ("auto", "ollama", "search"):
+        if shutil.which(requested):
+            ordered.append(requested)
+        return ordered
     for candidate in CLI_PRIORITY:
-        if shutil.which(candidate):
-            return candidate
-    return None
+        if shutil.which(candidate) and candidate not in ordered:
+            ordered.append(candidate)
+    return ordered
 
 
-def _call_cli_agent(agent_cli: str, prompt: str) -> tuple[bool, str]:
+def _call_cli_agent(
+    agent_cli: str,
+    prompt: str,
+    *,
+    allow_actions: bool = False,
+    timeout: int = 120,
+) -> tuple[bool, str]:
     exe = shutil.which(agent_cli)
     if not exe:
         return False, f"CLI '{agent_cli}' not found in PATH."
+
+    tmp_out_path: Path | None = None
+    use_stdin = False
+
     if agent_cli == "claude":
-        cmd = [exe, "-p", prompt]
+        use_stdin = True
+        if allow_actions:
+            cmd = [
+                exe,
+                "-p",
+                "--permission-mode",
+                "acceptEdits",
+                "--allowedTools",
+                "Bash,WebSearch,WebFetch,Read,Write,Edit",
+            ]
+        else:
+            cmd = [exe, "-p", "--tools", "WebSearch,WebFetch"]
     elif agent_cli == "codex":
-        cmd = [exe, "exec", prompt]
+        use_stdin = True
+        fd, tmp_name = tempfile.mkstemp(prefix="raff_codex_", suffix=".txt")
+        os.close(fd)
+        tmp_out_path = Path(tmp_name)
+        if allow_actions:
+            cmd = [
+                exe,
+                "exec",
+                "-s",
+                "workspace-write",
+                "--approve-for-me",
+                "-c",
+                "sandbox_workspace_write.network_access=true",
+                "--skip-git-repo-check",
+                "-o",
+                str(tmp_out_path),
+                "-",
+            ]
+        else:
+            cmd = [
+                exe,
+                "exec",
+                "-s",
+                "read-only",
+                "--skip-git-repo-check",
+                "-o",
+                str(tmp_out_path),
+                "-",
+            ]
     elif agent_cli == "opencode":
         cmd = [exe, "run", prompt]
     elif agent_cli == "gemini":
-        cmd = [exe, "-p", prompt]
+        use_stdin = True
+        cmd = [exe, "-p", ""]
     else:
         return False, f"Unsupported agent CLI: {agent_cli}"
 
     try:
         proc = subprocess.run(
             cmd,
+            input=prompt if use_stdin else None,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=55,
+            timeout=timeout,
             check=False,
         )
-        out = (proc.stdout or "").strip()
+        out = ""
+        if tmp_out_path and tmp_out_path.exists():
+            out = tmp_out_path.read_text(encoding="utf-8", errors="replace").strip()
+        if not out:
+            out = (proc.stdout or "").strip()
+
+        low_out = out.lower()
+        if "not logged in" in low_out or "please run /login" in low_out:
+            return False, f"{agent_cli}: {out[:160]}"
+
         if proc.returncode == 0 and out:
             return True, out
         err = (proc.stderr or out or f"Exit code {proc.returncode}")[:240]
         return False, err
+    except subprocess.TimeoutExpired:
+        return False, f"{agent_cli} timed out after {timeout}s."
     except Exception as exc:
         return False, str(exc)
+    finally:
+        if tmp_out_path:
+            try:
+                tmp_out_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def _call_ollama(ollama_url: str, model: str, prompt: str, lang: str = "ar") -> tuple[bool, str]:
@@ -266,21 +340,30 @@ def ask_vault(
 
     if mode == "agent":
         requested_cli = settings.get("agent_cli", "auto")
-        resolved_cli = _resolve_agent_cli(requested_cli)
-        if resolved_cli:
-            ok, reply = _call_cli_agent(resolved_cli, prompt)
+        candidates = _candidate_clis(requested_cli)
+        errors: list[str] = []
+        for cli_name in candidates:
+            ok, reply = _call_cli_agent(cli_name, prompt, allow_actions=False, timeout=75)
             if ok:
                 return {
-                    "mode_used": f"agent:{resolved_cli}",
+                    "mode_used": f"agent:{cli_name}",
                     "answer": reply,
                     "citations": items[:8],
                     "entities": entities[:10],
                     "available_clis": clis,
                     "copyable_agent_prompt": prompt,
                 }
-            err_detail = reply
-        else:
-            err_detail = f"لا يوجد وكيل CLI متاح ({requested_cli})." if lang == "ar" else f"No CLI agent available ({requested_cli})."
+            errors.append(f"{cli_name}: {reply}")
+
+        err_detail = (
+            " | ".join(errors)
+            if errors
+            else (
+                f"لا يوجد وكيل CLI متاح ({requested_cli})."
+                if lang == "ar"
+                else f"No CLI agent available ({requested_cli})."
+            )
+        )
 
         fallback_note = (
             f"تعذّر تشغيل الوكيل المحلي ({err_detail}) — تم عرض البحث العميق المحلي."
@@ -334,6 +417,235 @@ def ask_vault(
         ),
         "citations": items[:8],
         "entities": entities[:10],
+        "available_clis": clis,
+        "copyable_agent_prompt": prompt,
+    }
+
+
+def _build_item_context_block(
+    item: dict[str, Any],
+    question: str,
+    *,
+    allow_actions: bool = False,
+    history: list[dict[str, str]] | None = None,
+    lang: str = "ar",
+) -> str:
+    ents = item.get("entities") or []
+    ent_lines = [
+        f"- [{e.get('entity_type', 'entity')}] {e.get('name', '')}: {e.get('subtitle', '')} "
+        f"({e.get('maps_url') or e.get('location_or_url') or ''})".strip()
+        for e in ents
+    ]
+    author = (
+        f"@{item['owner_username']}"
+        if item.get("owner_username")
+        else (item.get("owner_name") or item.get("platform") or "")
+    )
+    transcript = (item.get("transcript") or "").strip()[:6000]
+    caption = (item.get("caption") or "").strip()[:2500]
+    summary = (item.get("summary") or "").strip()
+    notes = (item.get("personal_notes") or "").strip()
+    quote = (item.get("highlight_text") or "").strip()
+
+    if lang == "en":
+        action_rule = (
+            "EXECUTION MODE ENABLED: The user explicitly authorized you to run safe local install/download commands "
+            "or fetch docs if their request asks to install/download a library or tool. Verify what you did and report exact results."
+            if allow_actions
+            else "READ-ONLY RESEARCH MODE: Do NOT modify files or run shell installs. Explain the library/tool/topic in detail, "
+            "provide direct official GitHub/docs URLs, and include clean copyable install/usage commands in fenced code blocks."
+        )
+        header = [
+            f"You are Raff's focused AI assistant analyzing ONE specific saved item (#{item['id']}) from the user's personal archive.",
+            "Identify any library, GitHub repository, AI tool, framework, place, or technique mentioned in the transcript/caption below — "
+            "even if only spoken informally or phonetically. Give a thorough, structured, practical answer in English with direct links (https://...) and fenced code blocks. Avoid emojis.",
+            action_rule,
+        ]
+    else:
+        action_rule = (
+            "وضع التنفيذ والتنزيل مفعّل: المستخدم سمح لك صراحةً بتنفيذ أوامر التثبيت أو التنزيل المطلوبة على جهازه إذا طلب ذلك في رسالته. "
+            "تحقّق من نجاح التنفيذ واذكر المسار أو النتيجة بدقة."
+            if allow_actions
+            else "وضع البحث والإجابة فقط (قراءة فقط): لا تقم بتعديل ملفات أو تنفيذ أوامر تثبيت؛ اشرح المكتبة/الأداة/الموضوع بالتفصيل، "
+            "أحضر الرابط الرسمي المباشر (GitHub أو الموقع الرسمي بصيغة https://...)، واكتب أوامر التثبيت والاستخدام الجاهزة داخل code blocks."
+        )
+        header = [
+            f"أنت المساعد الذكي داخل كارت محفوظة واحدة (#{item['id']}) في تطبيق رفّ (Raff).",
+            "مهمتك فهم هذا الفيديو/المنشور بعمق اعتماداً على التفريغ الصوتي والكابشن والملخص أدناه، وتحديد اسم أي مكتبة أو أداة أو مشروع GitHub أو مكان يُذكر فيها حتى لو نُطق بالعربية أو بشكل غير حرفي، "
+            "وشرحه بالتفصيل بالعربية بشكل منظم مع الروابط الرسمية المباشرة (https://...) وأوامر التثبيت والاستخدام العملية، وبدون استخدام إيموجي.",
+            action_rule,
+        ]
+
+    record_lines = [
+        "\n--- Saved Item Record ---",
+        f"ID: #{item['id']}",
+        f"Platform / Type: {item.get('platform')} · {item.get('item_type')} · {item.get('category')}",
+        f"Creator: {author}",
+        f"Title: {item.get('title') or ''}",
+        f"Original URL: {item.get('url') or ''}",
+    ]
+    if summary:
+        record_lines.append(f"Summary:\n{summary}")
+    if caption:
+        record_lines.append(f"Caption:\n{caption}")
+    if transcript:
+        record_lines.append(f"Audio Transcript:\n{transcript}")
+    if quote:
+        record_lines.append(f"User Pinned Quote:\n{quote}")
+    if notes:
+        record_lines.append(f"User Personal Notes:\n{notes}")
+    if ent_lines:
+        record_lines.append("Extracted Places & Tools:\n" + "\n".join(ent_lines))
+
+    conv_lines: list[str] = []
+    if history:
+        conv_lines.append("\n--- Previous Turns On This Card ---")
+        for turn in history[-6:]:
+            role = "User" if turn.get("role") == "user" else "Assistant"
+            text = (turn.get("content") or "").strip()[:1200]
+            if text:
+                conv_lines.append(f"{role}: {text}")
+
+    q_label = "\nUser's Current Request:" if lang == "en" else "\nطلب المستخدم الحالي حول هذا الفيديو:"
+    return "\n".join(header + record_lines + conv_lines + [q_label, question.strip()])
+
+
+def _format_local_item_fallback(
+    item: dict[str, Any],
+    question: str,
+    note: str,
+    lang: str = "ar",
+) -> str:
+    ents = item.get("entities") or []
+    lines = [note, ""]
+    if lang == "en":
+        lines.append(f"**Local snapshot for item #{item['id']}** (for your question: «{question}»):")
+        if item.get("summary"):
+            lines.append(f"- **Summary:** {item['summary']}")
+        if ents:
+            lines.append("- **Extracted Tools / Places:**")
+            for e in ents:
+                ref = e.get("maps_url") or e.get("location_or_url") or ""
+                lines.append(f"  - **{e['name']}** — {e.get('subtitle', '')} {ref}".strip())
+        if item.get("url"):
+            lines.append(f"- **Original URL:** {item['url']}")
+        lines.append("\nTip: Sign in to `claude` (`claude /login`) or `codex`, or start local Ollama, to get full live AI research & execution right inside this card.")
+    else:
+        lines.append(f"**ملخص محلي للعنصر #{item['id']}** (بخصوص سؤالك: «{question}»):")
+        if item.get("summary"):
+            lines.append(f"- **الملخص:** {item['summary']}")
+        if ents:
+            lines.append("- **الأدوات والأماكن المستخرجة منه:**")
+            for e in ents:
+                ref = e.get("maps_url") or e.get("location_or_url") or ""
+                lines.append(f"  - **{e['name']}** — {e.get('subtitle', '')} {ref}".strip())
+        if item.get("url"):
+            lines.append(f"- **الرابط الأصلي:** {item['url']}")
+        lines.append("\nملاحظة: شغّل تسجيل الدخول في `claude` أو `codex` (أو Ollama محلياً) للحصول على بحث وتفصيل وتنزيل مباشر من داخل الكارت.")
+    return "\n".join(lines)
+
+
+def ask_about_item(
+    conn: sqlite3.Connection,
+    item_id: int,
+    question: str,
+    *,
+    agent_override: str | None = None,
+    allow_actions: bool = False,
+    history: list[dict[str, str]] | None = None,
+    lang: str = "ar",
+) -> dict[str, Any]:
+    item = get_item(conn, item_id)
+    if not item:
+        raise ValueError(f"Item #{item_id} not found")
+
+    settings = load_settings()
+    clis = detect_available_clis()
+    prompt = _build_item_context_block(
+        item,
+        question,
+        allow_actions=allow_actions,
+        history=history,
+        lang=lang,
+    )
+
+    choice = (agent_override or "auto").strip().lower()
+    errors: list[str] = []
+
+    if choice == "ollama":
+        ollama_url = settings.get("ollama_url", "http://localhost:11434")
+        ollama_model = settings.get("ollama_model", "llama3.1:8b")
+        ok, reply = _call_ollama(ollama_url, ollama_model, prompt, lang=lang)
+        if ok:
+            return {
+                "item_id": item_id,
+                "mode_used": f"ollama:{ollama_model}",
+                "allow_actions": False,
+                "answer": reply,
+                "available_clis": clis,
+                "copyable_agent_prompt": prompt,
+            }
+        errors.append(f"ollama: {reply}")
+    else:
+        # Build candidate CLI order: explicit choice first, or settings preference + all installed CLIs
+        if choice != "auto":
+            candidates = _candidate_clis(choice)
+        else:
+            pref = settings.get("agent_cli", "auto")
+            candidates = []
+            if pref and pref != "auto" and shutil.which(pref):
+                candidates.append(pref)
+            for c in _candidate_clis("auto"):
+                if c not in candidates:
+                    candidates.append(c)
+
+        for cli_name in candidates:
+            ok, reply = _call_cli_agent(
+                cli_name,
+                prompt,
+                allow_actions=allow_actions,
+                timeout=150 if allow_actions else 110,
+            )
+            if ok:
+                return {
+                    "item_id": item_id,
+                    "mode_used": f"agent:{cli_name}",
+                    "allow_actions": allow_actions,
+                    "answer": reply,
+                    "available_clis": clis,
+                    "copyable_agent_prompt": prompt,
+                }
+            errors.append(f"{cli_name}: {reply}")
+
+        # If auto mode and no CLI succeeded, try local Ollama if reachable
+        if choice == "auto" and clis.get("ollama"):
+            ollama_url = settings.get("ollama_url", "http://localhost:11434")
+            ollama_model = settings.get("ollama_model", "llama3.1:8b")
+            ok, reply = _call_ollama(ollama_url, ollama_model, prompt, lang=lang)
+            if ok:
+                return {
+                    "item_id": item_id,
+                    "mode_used": f"ollama:{ollama_model}",
+                    "allow_actions": False,
+                    "answer": reply,
+                    "available_clis": clis,
+                    "copyable_agent_prompt": prompt,
+                }
+            errors.append(f"ollama: {reply}")
+
+    err_summary = " | ".join(errors) if errors else (
+        "لا يوجد وكيل ذكاء اصطناعي متصل حالياً." if lang == "ar" else "No local AI CLI or Ollama server available."
+    )
+    fallback_note = (
+        f"تعذّر الاتصال بالوكيل المحلي ({err_summary})"
+        if lang == "ar"
+        else f"Could not reach local AI agent ({err_summary})"
+    )
+    return {
+        "item_id": item_id,
+        "mode_used": "local_fallback",
+        "allow_actions": False,
+        "answer": _format_local_item_fallback(item, question, fallback_note, lang=lang),
         "available_clis": clis,
         "copyable_agent_prompt": prompt,
     }

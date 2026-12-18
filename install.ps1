@@ -36,7 +36,7 @@ function Write-SafeFile([string]$Path, [string]$Content) {
     Write-Host "[DryRun] Would write: $Path"
   } else {
     Ensure-Dir (Split-Path -Parent $Path)
-    Set-Content -Path $Path -Value $Content -Encoding UTF8
+    [System.IO.File]::WriteAllText($Path, $Content, [System.Text.UTF8Encoding]::new($false))
     Write-Host "  Installed: $Path" -ForegroundColor Green
   }
 }

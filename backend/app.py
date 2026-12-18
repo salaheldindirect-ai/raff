@@ -46,7 +46,7 @@ from backend.database import (
     upsert_entities,
 )
 from backend.exporters import export_json, export_markdown
-from bridge.assistant import ask_vault, list_ollama_models
+from bridge.assistant import ask_about_item, ask_vault, list_ollama_models
 from ingestion.router import ingest_bytes, ingest_urls_text
 from pipeline.worker import pipeline_worker
 
@@ -199,6 +199,32 @@ def api_delete_item(item_id: int):
         if not ok:
             raise HTTPException(status_code=404, detail="Item not found")
         return {"deleted": True, "id": item_id}
+    finally:
+        conn.close()
+
+
+@app.post("/api/items/{item_id}/ask")
+def api_ask_about_item(item_id: int, payload: dict[str, Any] = Body(...)):
+    question = (payload.get("question") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question is required")
+    agent = payload.get("agent")
+    allow_actions = bool(payload.get("allow_actions", False))
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    lang = payload.get("lang") or "ar"
+    conn = get_connection()
+    try:
+        return ask_about_item(
+            conn,
+            item_id,
+            question,
+            agent_override=agent,
+            allow_actions=allow_actions,
+            history=history,
+            lang=lang,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     finally:
         conn.close()
 

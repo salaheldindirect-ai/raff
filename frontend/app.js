@@ -270,6 +270,10 @@ const state = {
   draftOllamaModel: "llama3.1:8b",
   activeSheetItem: null,
   lastAiContext: "",
+  sheetAiThreads: new Map(), // itemId -> [{role, content, mode_used, allow_actions, copyable_prompt}]
+  sheetAiAgent: "auto",
+  sheetAiAllowActions: false,
+  sheetAiBusy: false,
 };
 
 const stage = document.getElementById("stage");
@@ -287,6 +291,74 @@ function esc(str) {
 
 function formatRichText(text) {
   return esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+function renderAiMarkdown(rawText) {
+  const src = String(rawText ?? "");
+  const codeBlocks = [];
+  const withPlaceholders = src.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push({ lang: (lang || "shell").trim(), code: code.replace(/\n$/, "") });
+    return `@@CODEBLOCK_${idx}@@`;
+  });
+
+  const formatInline = (line) => {
+    const inlineCodes = [];
+    let s = line.replace(/`([^`]+)`/g, (_m, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(`<code class="ai-inline-code">${esc(code)}</code>`);
+      return `@@ICODE_${idx}@@`;
+    });
+
+    const links = [];
+    // Markdown links [label](https://...)
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, lbl, url) => {
+      const href = safeHref(url);
+      if (!href) return esc(lbl);
+      const idx = links.length;
+      links.push(`<a class="ai-inline-link" href="${href}" target="_blank" rel="noopener noreferrer">${esc(lbl)} ↗</a>`);
+      return `@@LINK_${idx}@@`;
+    });
+    // Bare https://... URLs
+    s = s.replace(/(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g, (url) => {
+      const href = safeHref(url);
+      if (!href) return esc(url);
+      const idx = links.length;
+      links.push(`<a class="ai-inline-link" href="${href}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`);
+      return `@@LINK_${idx}@@`;
+    });
+
+    s = esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/@@LINK_(\d+)@@/g, (_m, i) => links[Number(i)] || "");
+    s = s.replace(/@@ICODE_(\d+)@@/g, (_m, i) => inlineCodes[Number(i)] || "");
+    return s;
+  };
+
+  const parts = withPlaceholders.split(/(@@CODEBLOCK_\d+@@)/g);
+  const copyLbl = state.lang === "en" ? "Copy" : "نسخ";
+  return parts
+    .map((part) => {
+      const cbMatch = part.match(/^@@CODEBLOCK_(\d+)@@$/);
+      if (cbMatch) {
+        const blk = codeBlocks[Number(cbMatch[1])];
+        return `
+          <div class="ai-code-wrap">
+            <div class="ai-code-head">
+              <span>${esc(blk.lang)}</span>
+              <button type="button" class="ai-copy-code-btn">${copyLbl}</button>
+            </div>
+            <pre class="ai-code-pre"><code>${esc(blk.code)}</code></pre>
+          </div>
+        `;
+      }
+      const trimmed = part.trim();
+      if (!trimmed) return "";
+      return trimmed
+        .split(/\n{2,}/)
+        .map((para) => `<p dir="auto">${para.split("\n").map(formatInline).join("<br />")}</p>`)
+        .join("");
+    })
+    .join("");
 }
 
 function safeHref(url) {
@@ -631,14 +703,18 @@ function getShade(idx) {
    Data Loaders (Real FastAPI Endpoints)
    ===================================================================== */
 async function refreshMeta() {
-  const [stats, colRes, todoRes] = await Promise.all([
+  const [stats, colRes, todoRes, healthRes] = await Promise.all([
     api("/api/stats"),
     api("/api/collections"),
     api("/api/todos"),
+    api("/api/health").catch(() => null),
   ]);
   state.stats = stats;
   state.collections = colRes.collections || [];
   state.todos = todoRes.todos || [];
+  if (healthRes && healthRes.clis) {
+    state.availableClis = healthRes.clis;
+  }
 }
 
 function activeFolderScopeParams() {
@@ -1482,6 +1558,310 @@ function renderCurrentView() {
 }
 
 /* =====================================================================
+   In-Card AI Assistant (Ask Claude / Codex / Ollama Directly on a Video)
+   ===================================================================== */
+function renderSheetAiThreadHtml(itemId) {
+  const isEn = state.lang === "en";
+  const thread = state.sheetAiThreads.get(itemId) || [];
+  if (!thread.length && !state.sheetAiBusy) return "";
+
+  const turnsHtml = thread
+    .map((turn, idx) => {
+      if (turn.role === "user") {
+        return `<div class="sheet-ai-turn-user" dir="auto">${esc(turn.content)}</div>`;
+      }
+      const modeLbl = turn.mode_used || "ai";
+      const execTag = turn.allow_actions ? (isEn ? " · EXEC" : " · تنفيذ") : "";
+      return `
+        <div class="sheet-ai-turn-bot">
+          <div class="sheet-ai-bot-meta">
+            <span>${esc(isEn ? "AI Reply" : "رد المساعد")}</span>
+            <span class="mono-ref" dir="ltr">${esc(modeLbl)}${esc(execTag)}</span>
+          </div>
+          <div class="sheet-ai-bot-body">${renderAiMarkdown(turn.content)}</div>
+          <div class="sheet-ai-bot-actions">
+            <button type="button" class="text-link-btn" data-ai-save-note="${idx}">${esc(isEn ? "+ Save to Notes" : "+ حفظ في الملاحظات")}</button>
+            <button type="button" class="text-link-btn muted" data-ai-copy-reply="${idx}">${esc(isEn ? "Copy Reply" : "نسخ الإجابة")}</button>
+            ${
+              turn.copyable_prompt
+                ? `<button type="button" class="text-link-btn muted" data-ai-copy-prompt="${idx}">${esc(isEn ? "Copy Prompt" : "نسخ الأمر للوكيل")}</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const loadingHtml = state.sheetAiBusy
+    ? `
+      <div class="sheet-ai-loading">
+        <span class="sheet-ai-spinner" aria-hidden="true"></span>
+        <span>${esc(
+          state.sheetAiAllowActions
+            ? isEn
+              ? "Agent is researching & executing your request on this item..."
+              : "الوكيل يبحث وينفّذ طلبك حول هذا الفيديو..."
+            : isEn
+              ? "Asking local AI agent about this item..."
+              : "جارٍ تحليل الفيديو وسؤال الوكيل المحلي..."
+        )}</span>
+      </div>
+    `
+    : "";
+
+  return turnsHtml + loadingHtml;
+}
+
+function renderSheetAiBox(item) {
+  const isEn = state.lang === "en";
+  const clis = state.availableClis || {};
+  const agentOpts = [
+    { val: "auto", label: isEn ? "Auto (Best CLI)" : "تلقائي (أفضل وكيل)" },
+    { val: "codex", label: `Codex${clis.codex ? "" : isEn ? " (not found)" : " (غير مثبّت)"}` },
+    { val: "claude", label: `Claude${clis.claude ? "" : isEn ? " (not found)" : " (غير مثبّت)"}` },
+    { val: "ollama", label: `Ollama${clis.ollama ? "" : isEn ? " (local)" : " (محلي)"}` },
+  ];
+
+  const quickPrompts = isEn
+    ? [
+        "Explain the library/tool mentioned here in detail and get its official link",
+        "Give me the exact install and usage commands",
+        "Summarize the key practical takeaways",
+      ]
+    : [
+        "اعرفلي بالتفصيل إيه هي المكتبة أو الأداة اللي بيتكلم عليها وهات اللينك الرسمي بتاعها",
+        "هات أوامر التثبيت والاستخدام العملية خطوة بخطوة",
+        "لخّص أهم الخطوات والنصائح العملية من الفيديو",
+      ];
+
+  const armed = state.sheetAiAllowActions;
+
+  return `
+    <section class="sheet-ai-box" aria-label="Ask AI about this item">
+      <div class="sheet-ai-head">
+        <div class="sheet-ai-title">
+          ${ICONS.sparkle}
+          <span>${esc(isEn ? "Ask AI about this video" : "اسأل الذكاء الاصطناعي عن هذا الفيديو")}</span>
+        </div>
+        <select id="sheet-ai-agent" class="sheet-ai-agent-select" aria-label="AI Agent">
+          ${agentOpts
+            .map(
+              (o) => `<option value="${o.val}" ${state.sheetAiAgent === o.val ? "selected" : ""}>${esc(o.label)}</option>`
+            )
+            .join("")}
+        </select>
+      </div>
+
+      <div class="sheet-ai-prompts">
+        ${quickPrompts
+          .map((q) => `<button type="button" class="sheet-ai-chip" data-sheet-ai-quick="${esc(q)}">${esc(q)}</button>`)
+          .join("")}
+      </div>
+
+      <form id="sheet-ai-form" class="sheet-ai-form">
+        <input
+          id="sheet-ai-input"
+          type="text"
+          class="sheet-ai-input"
+          dir="auto"
+          placeholder="${esc(
+            isEn
+              ? "Ask anything: explain library, get GitHub link, install it..."
+              : "اسأل أي شيء: اشرح المكتبة، هات لينكها، نزلها..."
+          )}"
+          ${state.sheetAiBusy ? "disabled" : ""}
+        />
+        <button id="sheet-ai-send" type="submit" class="btn-accent btn-sm" ${state.sheetAiBusy ? "disabled" : ""}>
+          ${esc(isEn ? "Ask" : "اسأل")}
+        </button>
+      </form>
+
+      <label id="sheet-ai-exec-label" class="sheet-ai-exec-toggle ${armed ? "is-armed" : ""}">
+        <span class="sheet-ai-exec-left">
+          <input id="sheet-ai-exec-cb" type="checkbox" ${armed ? "checked" : ""} />
+          <span>${esc(
+            isEn
+              ? "Allow agent to run commands & install locally"
+              : "السماح للوكيل بالتنفيذ والتنزيل على جهازي"
+          )}</span>
+        </span>
+        <span class="sheet-ai-exec-badge">${armed ? (isEn ? "EXEC ON" : "تنفيذ مفعّل") : isEn ? "READ-ONLY" : "بحث فقط"}</span>
+      </label>
+
+      <div id="sheet-ai-thread" class="sheet-ai-thread">${renderSheetAiThreadHtml(item.id)}</div>
+    </section>
+  `;
+}
+
+function wireSheetAiBox(item) {
+  const agentSel = document.getElementById("sheet-ai-agent");
+  const execCb = document.getElementById("sheet-ai-exec-cb");
+  const execLabel = document.getElementById("sheet-ai-exec-label");
+  const form = document.getElementById("sheet-ai-form");
+  const input = document.getElementById("sheet-ai-input");
+  const sendBtn = document.getElementById("sheet-ai-send");
+  const threadEl = document.getElementById("sheet-ai-thread");
+
+  const bindThreadActions = () => {
+    if (!threadEl) return;
+    const thread = state.sheetAiThreads.get(item.id) || [];
+
+    threadEl.querySelectorAll(".ai-copy-code-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".ai-code-wrap")?.querySelector("pre")?.textContent || "";
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast(state.lang === "en" ? "Command copied" : "تم نسخ الكود");
+        } catch {
+          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
+        }
+      });
+    });
+
+    threadEl.querySelectorAll("[data-ai-copy-reply]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const turn = thread[Number(btn.dataset.aiCopyReply)];
+        if (!turn) return;
+        try {
+          await navigator.clipboard.writeText(turn.content);
+          showToast(state.lang === "en" ? "Reply copied" : "تم نسخ الإجابة");
+        } catch {
+          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
+        }
+      });
+    });
+
+    threadEl.querySelectorAll("[data-ai-copy-prompt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const turn = thread[Number(btn.dataset.aiCopyPrompt)];
+        if (!turn?.copyable_prompt) return;
+        try {
+          await navigator.clipboard.writeText(turn.copyable_prompt);
+          showToast(state.lang === "en" ? "Copied prompt for Claude/Codex" : "تم نسخ الأمر لـ Claude / Codex");
+        } catch {
+          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
+        }
+      });
+    });
+
+    threadEl.querySelectorAll("[data-ai-save-note]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const turn = thread[Number(btn.dataset.aiSaveNote)];
+        if (!turn) return;
+        const noteBox = document.getElementById("sheet-note-input");
+        const existing = (noteBox?.value || item.personal_notes || "").trim();
+        const combined = existing ? `${existing}\n\n---\n${turn.content}` : turn.content;
+        await api(`/api/items/${item.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ personal_notes: combined }),
+        });
+        item.personal_notes = combined;
+        if (noteBox) noteBox.value = combined;
+        showToast(state.lang === "en" ? "Saved AI reply into notes" : "تم حفظ إجابة المساعد في ملاحظاتك");
+      });
+    });
+  };
+
+  const refreshThreadDom = () => {
+    if (!threadEl) return;
+    threadEl.innerHTML = renderSheetAiThreadHtml(item.id);
+    bindThreadActions();
+    threadEl.scrollTop = threadEl.scrollHeight;
+  };
+
+  bindThreadActions();
+
+  agentSel?.addEventListener("change", () => {
+    state.sheetAiAgent = agentSel.value;
+  });
+
+  execCb?.addEventListener("change", () => {
+    state.sheetAiAllowActions = execCb.checked;
+    if (execLabel) {
+      execLabel.classList.toggle("is-armed", state.sheetAiAllowActions);
+      const badge = execLabel.querySelector(".sheet-ai-exec-badge");
+      if (badge) {
+        badge.textContent = state.sheetAiAllowActions
+          ? state.lang === "en"
+            ? "EXEC ON"
+            : "تنفيذ مفعّل"
+          : state.lang === "en"
+            ? "READ-ONLY"
+            : "بحث فقط";
+      }
+    }
+  });
+
+  const submitQuestion = async (rawQ) => {
+    const q = rawQ.trim();
+    if (!q || state.sheetAiBusy) return;
+
+    const thread = state.sheetAiThreads.get(item.id) || [];
+    const historyPayload = thread.slice(-6).map((m) => ({ role: m.role, content: m.content }));
+    thread.push({ role: "user", content: q });
+    state.sheetAiThreads.set(item.id, thread);
+
+    state.sheetAiBusy = true;
+    if (input) {
+      input.value = "";
+      input.disabled = true;
+    }
+    if (sendBtn) sendBtn.disabled = true;
+    refreshThreadDom();
+
+    try {
+      const res = await api(`/api/items/${item.id}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: q,
+          agent: state.sheetAiAgent,
+          allow_actions: state.sheetAiAllowActions,
+          history: historyPayload,
+          lang: state.lang,
+        }),
+      });
+      thread.push({
+        role: "assistant",
+        content: res.answer || "",
+        mode_used: res.mode_used || "ai",
+        allow_actions: Boolean(res.allow_actions),
+        copyable_prompt: res.copyable_agent_prompt || "",
+      });
+      state.sheetAiThreads.set(item.id, thread);
+    } catch (err) {
+      thread.push({
+        role: "assistant",
+        content: `${state.lang === "en" ? "Error:" : "تعذّر الطلب:"} ${err.message}`,
+        mode_used: "error",
+      });
+      state.sheetAiThreads.set(item.id, thread);
+    } finally {
+      state.sheetAiBusy = false;
+      if (input) {
+        input.disabled = false;
+        input.focus();
+      }
+      if (sendBtn) sendBtn.disabled = false;
+      refreshThreadDom();
+    }
+  };
+
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitQuestion(input?.value || "");
+  });
+
+  document.querySelectorAll("[data-sheet-ai-quick]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      submitQuestion(chip.dataset.sheetAiQuick || "");
+    });
+  });
+}
+
+/* =====================================================================
    Slide-Over Reading Sheet (Highlights, Notes, Collections, Offline Media)
    ===================================================================== */
 async function openItemSheet(itemId) {
@@ -1596,6 +1976,8 @@ async function openItemSheet(itemId) {
         : ""
     }
 
+    ${renderSheetAiBox(item)}
+
     <div class="field-row">
       <label for="sheet-note-input" class="field-label">${state.lang === "en" ? "Personal Note (Saved Locally)" : "ملاحظتك الشخصية (تُحفظ محلياً)"}</label>
       <textarea id="sheet-note-input" rows="3" class="input-field" dir="auto" placeholder="${state.lang === "en" ? "Write a quick note..." : "اكتب ملاحظة سريعة..."}">${esc(item.personal_notes || "")}</textarea>
@@ -1611,6 +1993,8 @@ async function openItemSheet(itemId) {
     </div>
     <button type="button" id="sheet-delete-btn" class="btn-ghost btn-danger-ghost btn-sm" title="Delete">${ICONS.trash}</button>
   `;
+
+  wireSheetAiBox(item);
 
   document.getElementById("sheet-highlight-btn")?.addEventListener("click", async () => {
     const nextVal = !item.highlighted;
