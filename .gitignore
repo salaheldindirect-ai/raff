@@ -1,0 +1,25 @@
+# Personal vault data & offline media (never commit user exports!)
+data/
+media/
+*.db
+*.db-wal
+*.db-shm
+
+# Promo video workspace, build outputs & Node dependencies
+promo-video/
+node_modules/
+*.mp4
+*.wav
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

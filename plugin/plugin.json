@@ -1,0 +1,13 @@
+{
+  "name": "raff",
+  "displayName": "Raff — رفّ المحفوظات",
+  "version": "2.2.0",
+  "description": "Offline-first personal archive box for saved Instagram, Facebook, YouTube, and Music items with deep Arabic/English search, transcripts, auto-generated Places & Tools sub-folders, To-Do queue, and watch planning.",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "suggestedPrompts": [
+    "Search my Raff archive for Claude coding tools and summarize what each video recommends",
+    "List my saved restaurants and breakfast spots in Dahab or Zamalek with Google Maps links",
+    "Build me a 15-minute watch plan from my unwatched AI & programming videos"
+  ]
+}

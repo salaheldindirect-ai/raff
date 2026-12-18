@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-palette="linen">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("color-scheme");
+      var metaEl = document.querySelector('meta[name="color-scheme"]');
+      if (metaEl) metaEl.content = savedScheme || "light dark";
+      var savedPalette = localStorage.getItem("sv-palette");
+      if (savedPalette === "sage" || savedPalette === "linen") {
+        document.documentElement.dataset.palette = savedPalette;
+      }
+      var savedLang = localStorage.getItem("sv-lang");
+      if (savedLang === "en") {
+        document.documentElement.lang = "en";
+        document.documentElement.dir = "ltr";
+      }
+    } catch (e) {}
+  </script>
+  <title>Raff — رفّ المحفوظات</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="paper-texture">
+  <!-- Minimal Architectural Single-Row Header (No Redundant Sidebar) -->
+  <header class="top-bar">
+    <button id="brand-home" type="button" class="brand-btn">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+          <path d="M6.5 4H17.5C18.3 4 19 4.7 19 5.5V20L12 15.6L5 20V5.5C5 4.7 5.7 4 6.5 4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Raff</span>
+        <span class="brand-sub" data-i18n="brand_sub">رفّ المحفوظات</span>
+      </span>
+    </button>
+
+    <button id="open-cmd" type="button" class="cmd-trigger">
+      <span class="cmd-trigger-inner">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6" />
+          <path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <span class="cmd-trigger-text" data-i18n="cmd_placeholder">بحث عميق أو اسأل المساعد...</span>
+      </span>
+      <kbd class="kbd-hint">Ctrl+K</kbd>
+    </button>
+
+    <div class="header-actions">
+      <!-- 3 Curated Paper Themes (Linen / Espresso Dark / Sage) -->
+      <div class="theme-triad" role="group" aria-label="Theme palette">
+        <button type="button" class="swatch swatch-linen" data-theme-preset="linen" title="كتان وبني فاتح"></button>
+        <button type="button" class="swatch swatch-espresso" data-theme-preset="espresso" title="إسبريسو داكن"></button>
+        <button type="button" class="swatch swatch-sage" data-theme-preset="sage" title="سيج وأوف وايت"></button>
+      </div>
+
+      <button id="lang-toggle" type="button" class="pill-btn" aria-label="Switch Language">EN</button>
+
+      <button id="open-ai" type="button" class="icon-btn" title="اسأل مكتبتك عبر MCP" aria-label="AI Assistant">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <button id="open-settings" type="button" class="icon-btn" title="الإعدادات" aria-label="Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.5" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <!-- 10% Accent Squint-Test Primary CTA -->
+      <button id="open-import" type="button" class="btn-accent">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span data-i18n="import_btn">استيراد</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Dynamic Stage (Archive Box / Open Folder / To-Do / Hub / Watch Planner) -->
+  <main id="stage" class="main-stage"></main>
+
+  <!-- Slide-Over Reading Sheet Modal Dialog -->
+  <dialog id="sheet-dialog" class="modal-dialog sheet-dialog" closedby="any" aria-labelledby="sheet-title">
+    <div class="sheet-inner">
+      <div class="sheet-header">
+        <span id="sheet-meta-badge" class="meta-label"></span>
+        <button type="button" class="dialog-close-btn" data-close-dialog="sheet-dialog" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div id="sheet-body" class="sheet-body"></div>
+      <div id="sheet-footer" class="sheet-footer"></div>
+    </div>
+  </dialog>
+
+  <!-- Unified Command & AI/MCP Palette Dialog (Ctrl+K or /) -->
+  <dialog id="cmd-dialog" class="modal-dialog cmd-dialog" closedby="any" aria-labelledby="cmd-dialog-title">
+    <div class="cmd-shell">
+      <div class="cmd-top-row">
+        <h1 id="cmd-dialog-title" class="sr-only">البحث العميق والمساعد الذكي</h1>
+        <div class="segmented-control" role="tablist">
+          <button id="cmd-tab-search" type="button" role="tab" class="seg-btn is-active" data-i18n="cmd_tab_search">بحث عميق</button>
+          <button id="cmd-tab-ai" type="button" role="tab" class="seg-btn" data-i18n="cmd_tab_ai">اسأل المكتبة (MCP)</button>
+        </div>
+        <button type="button" class="kbd-close-btn" data-close-dialog="cmd-dialog">ESC</button>
+      </div>
+      <div class="cmd-input-row">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6" />
+          <path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <input id="cmd-input" type="search" autofocus autocomplete="off" placeholder="ابحث في التفريغ الصوتي والكابشن أو اسأل سؤالاً..." />
+        <button id="cmd-ask-btn" type="button" class="btn-accent btn-sm" hidden data-i18n="ask_send">اسأل</button>
+      </div>
+      <div id="cmd-results" class="cmd-results"></div>
+    </div>
+  </dialog>
+
+  <!-- Import & Quick Capture Dialog -->
+  <dialog id="import-dialog" class="modal-dialog card-dialog" closedby="any" aria-labelledby="import-dialog-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h1 id="import-dialog-title" class="dialog-title" data-i18n="import_title">استيراد أرشيف أو لصق روابط</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="import-dialog" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="dialog-hint" data-i18n="import_hint">
+        يمكنك أيضاً سحب ملف ZIP وإفلاته مباشرة فوق أي فولدر في الصندوق، أو ضغط Ctrl+V في أي مكان للصق رابط سريع.
+      </p>
+
+      <form id="upload-form" class="dialog-section">
+        <div class="field-row">
+          <label for="upload-platform" class="field-label" data-i18n="platform_label">المنصة المستهدفة</label>
+          <select id="upload-platform" class="input-field">
+            <option value="auto" data-i18n="platform_auto">تعرف تلقائي (Auto)</option>
+            <option value="instagram">Instagram</option>
+            <option value="facebook">Facebook</option>
+            <option value="youtube">YouTube</option>
+            <option value="music">Music</option>
+          </select>
+        </div>
+
+        <label class="dropzone" for="upload-file">
+          <input id="upload-file" type="file" accept=".zip,.json,.html,.htm,.csv,.md,.txt,.pdf" />
+          <span id="upload-file-label" class="dropzone-text" data-i18n="dropzone_label">اختر ملف ZIP / JSON / HTML / CSV / PDF</span>
+        </label>
+
+        <button type="submit" class="btn-accent w-full" data-i18n="upload_submit">رفع واستيراد الآن</button>
+      </form>
+
+      <div class="divider-line"></div>
+
+      <form id="urls-form" class="dialog-section">
+        <label for="urls-textarea" class="field-label" data-i18n="urls_label">أو الصق روابط (رابط في كل سطر)</label>
+        <textarea id="urls-textarea" rows="3" dir="ltr" class="input-field" placeholder="https://www.instagram.com/reel/...&#10;https://www.facebook.com/..."></textarea>
+        <button type="submit" class="btn-secondary w-full" data-i18n="urls_submit">حفظ الروابط في فولدراتها</button>
+      </form>
+
+      <div id="import-result" class="status-banner" hidden></div>
+    </div>
+  </dialog>
+
+  <!-- Create Custom Folder Dialog -->
+  <dialog id="new-folder-dialog" class="modal-dialog card-dialog" closedby="any" aria-labelledby="new-folder-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h1 id="new-folder-title" class="dialog-title" data-i18n="new_folder_title">إضافة فولدر جديد للصندوق</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="new-folder-dialog" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <form id="new-folder-form" class="dialog-section">
+        <div class="field-row">
+          <label for="new-folder-name" class="field-label" data-i18n="new_folder_name_label">اسم الفولدر</label>
+          <input id="new-folder-name" type="text" required autofocus class="input-field" placeholder="مثال: السفر، أفكار مشاريع، وصفات..." />
+        </div>
+        <div class="field-row">
+          <label for="new-folder-desc" class="field-label" data-i18n="new_folder_desc_label">وصف مختصر (اختياري)</label>
+          <input id="new-folder-desc" type="text" class="input-field" placeholder="وصف هادئ يظهر عند تمرير الماوس" />
+        </div>
+        <div class="dialog-actions-end">
+          <button type="button" class="btn-ghost" data-close-dialog="new-folder-dialog" data-i18n="cancel">إلغاء</button>
+          <button type="submit" class="btn-accent" data-i18n="create_folder">إنشاء الفولدر</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Settings Dialog (Clean 3-Section Architectural Layout) -->
+  <dialog id="settings-dialog" class="modal-dialog settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-card settings-card">
+      <div class="dialog-head">
+        <div>
+          <h1 id="settings-title" class="dialog-title" data-i18n="settings_title">الإعدادات والربط</h1>
+          <p class="dialog-sub" data-i18n="settings_sub">تخصيص المظهر ومحرك البحث الذكي والنسخ الاحتياطي</p>
+        </div>
+        <button type="button" class="dialog-close-btn" data-close-dialog="settings-dialog" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <!-- Section 1: Appearance & Language -->
+        <section class="settings-group" aria-labelledby="sg-appearance">
+          <h2 id="sg-appearance" class="settings-group-title" data-i18n="sg_appearance">المظهر واللغة</h2>
+
+          <div class="settings-item">
+            <span class="field-label" data-i18n="scheme_label">نظام الإضاءة</span>
+            <div class="segmented-control segmented-full" id="scheme-control">
+              <button type="button" class="seg-btn" data-scheme="system" data-i18n="scheme_system">النظام</button>
+              <button type="button" class="seg-btn" data-scheme="light" data-i18n="scheme_light">فاتح</button>
+              <button type="button" class="seg-btn" data-scheme="dark" data-i18n="scheme_dark">داكن</button>
+            </div>
+          </div>
+
+          <div class="settings-item">
+            <span class="field-label" data-i18n="palette_label">لوحة الألوان الورقية</span>
+            <div class="segmented-control segmented-full" id="palette-control">
+              <button type="button" class="seg-btn" data-palette-btn="linen">
+                <span class="seg-dot" style="background:#DFC7A7;border-color:#8B6447"></span>
+                <span data-i18n="palette_linen">كتان وبني فاتح</span>
+              </button>
+              <button type="button" class="seg-btn" data-palette-btn="sage">
+                <span class="seg-dot" style="background:#9DB29E;border-color:#4A5C4C"></span>
+                <span data-i18n="palette_sage">سيج وأوف وايت</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-item">
+            <span class="field-label" data-i18n="lang_label">لغة الواجهة</span>
+            <div class="segmented-control segmented-full" id="lang-control">
+              <button type="button" class="seg-btn" data-lang-btn="ar">العربية</button>
+              <button type="button" class="seg-btn" data-lang-btn="en">English</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: AI Assistant & Local Agents -->
+        <section class="settings-group" aria-labelledby="sg-ai">
+          <h2 id="sg-ai" class="settings-group-title" data-i18n="sg_ai">المساعد الذكي والوكلاء</h2>
+
+          <div class="settings-item">
+            <span class="field-label" data-i18n="ai_mode_label">محرك المساعد</span>
+            <div class="segmented-control segmented-full" id="mode-control">
+              <button type="button" class="seg-btn" data-mode-btn="search" data-i18n="mode_search">بحث محلي</button>
+              <button type="button" class="seg-btn" data-mode-btn="agent" data-i18n="mode_agent">وكيل CLI</button>
+              <button type="button" class="seg-btn" data-mode-btn="ollama">Ollama</button>
+            </div>
+          </div>
+
+          <div class="settings-item" id="agent-picker-row">
+            <div class="field-label-row">
+              <span class="field-label" data-i18n="agent_cli_label">وكيل الـ CLI المفضّل</span>
+              <span id="detected-cli-hint" class="field-sub-hint"></span>
+            </div>
+            <div class="agent-pills-grid" id="agent-control">
+              <button type="button" class="choice-pill" data-agent-btn="auto" data-i18n="agent_auto">تلقائي</button>
+              <button type="button" class="choice-pill" data-agent-btn="claude">Claude</button>
+              <button type="button" class="choice-pill" data-agent-btn="codex">Codex</button>
+              <button type="button" class="choice-pill" data-agent-btn="opencode">OpenCode</button>
+              <button type="button" class="choice-pill" data-agent-btn="gemini">Gemini</button>
+            </div>
+          </div>
+
+          <div class="settings-item" id="ollama-picker-row" hidden>
+            <div class="field-label-row">
+              <span class="field-label" data-i18n="ollama_label">إعدادات Ollama المحلي</span>
+              <button type="button" id="ollama-refresh-btn" class="text-link-btn" data-i18n="ollama_check">فحص الموديلات</button>
+            </div>
+            <div class="ollama-grid">
+              <input id="setting-ollama-url" type="url" dir="ltr" class="input-field" placeholder="http://localhost:11434" />
+              <input id="setting-ollama-model" type="text" dir="ltr" class="input-field" list="ollama-models-list" placeholder="llama3.1:8b" />
+              <datalist id="ollama-models-list"></datalist>
+            </div>
+            <span id="ollama-status-hint" class="field-sub-hint"></span>
+          </div>
+        </section>
+
+        <!-- Section 3: Data & Backups -->
+        <section class="settings-group" aria-labelledby="sg-data">
+          <h2 id="sg-data" class="settings-group-title" data-i18n="sg_data">البيانات والنسخ الاحتياطي</h2>
+          <div class="settings-action-list">
+            <div class="settings-action-row">
+              <div class="settings-action-copy">
+                <div class="settings-action-title" data-i18n="export_md">تصدير Markdown</div>
+                <div class="settings-action-sub" data-i18n="export_md_sub">ملف منظّم متوافق مع Obsidian وNotion</div>
+              </div>
+              <a href="/api/export/markdown" class="btn-secondary btn-sm" download data-i18n="download_btn">تنزيل</a>
+            </div>
+
+            <div class="settings-action-row">
+              <div class="settings-action-copy">
+                <div class="settings-action-title" data-i18n="export_json">تصدير JSON</div>
+                <div class="settings-action-sub" data-i18n="export_json_sub">نسخة احتياطية كاملة لقاعدة بياناتك</div>
+              </div>
+              <a href="/api/export/json" class="btn-secondary btn-sm" download data-i18n="download_btn">تنزيل</a>
+            </div>
+
+            <div class="settings-action-row">
+              <div class="settings-action-copy">
+                <div class="settings-action-title" data-i18n="reextract_btn">إعادة استخراج الأماكن والأدوات</div>
+                <div class="settings-action-sub" data-i18n="reextract_sub">تحديث خرائط Google وروابط الأدوات تلقائياً</div>
+              </div>
+              <button id="reextract-btn" type="button" class="btn-secondary btn-sm" data-i18n="run_btn">تشغيل</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="settings-footer">
+        <button type="button" class="btn-ghost" data-close-dialog="settings-dialog" data-i18n="cancel">إلغاء</button>
+        <button id="save-settings-btn" type="button" class="btn-accent" data-i18n="save_settings">حفظ الإعدادات</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

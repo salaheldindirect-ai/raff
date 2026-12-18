@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "url": "https://www.instagram.com/reel/demo-claude-tools/",
+      "type": "Reel",
+      "owner_name": "Demo AI Lab",
+      "owner_username": "demo_ai_lab",
+      "saved_at": "Dec 01, 2026 10:00 am",
+      "category": "الذكاء الاصطناعي والوكلاء والأتمتة",
+      "summary": "مراجعة لأداة Open Montage مفتوحة المصدر وربطها مع Claude Code لعمل مونتاج فيديو بالكود.",
+      "caption": "Open Montage + Claude Code MCP workflow for automated video editing.",
+      "transcript": "Using Open Montage with Claude Code lets you automate timeline cuts, captions, and animations completely offline.",
+      "duration": 42.0,
+      "status": "ok"
+    },
+    {
+      "id": 2,
+      "url": "https://www.instagram.com/reel/demo-dahab-breakfast/",
+      "type": "Reel",
+      "owner_name": "Dahab Eats Demo",
+      "owner_username": "dahab_eats_demo",
+      "saved_at": "Nov 18, 2026 9:15 am",
+      "category": "المطاعم والكافيهات والطبخ",
+      "summary": "تجربة أفضل أماكن الفطور على البحر في دهب مثل Schoenemann's Cafe وTim's Munch.",
+      "caption": "Top breakfast spots in Dahab by the sea 📍 Schoenemann's Cafe, Dahab",
+      "transcript": "أفضل فطار في دهب جربناه كان في شون منس كافيه على البحر مباشرة وبعده تيمز منش على الممشى.",
+      "duration": 38.0,
+      "status": "ok"
+    }
+  ],
+  "saved_music": [
+    {
+      "id": 1,
+      "title": "Sample Ambient Track",
+      "artist": "Open Audio Collective",
+      "saved_at": "Oct 12, 2026 4:00 pm"
+    }
+  ]
+}
