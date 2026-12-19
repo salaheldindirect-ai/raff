@@ -23,15 +23,15 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
     (
         "العمارة والعقارات والتصور ثلاثي الأبعاد",
         [
-            "3d", "render", "d5", "blender", "unreal", "floor plan", "gaussian",
-            "عقار", "عقارات", "معماري", "عمارة", "شقة", "طوابق", "navigo", "plinth",
+            "3d", "render", "d5", "blender", "unreal", "floor plan", "gaussian", "architecture",
+            "عقار", "عقارات", "معماري", "عمارة", "شقة", "طوابق",
         ],
     ),
     (
         "تصميم الواجهات والألوان والإبداع البصري",
         [
-            "ui", "ux", "color", "palette", "animation", "design", "minimalism",
-            "تصميم", "الواجهات", "ألوان", "أنيميشن", "جرافيك", "ذوق", "squint",
+            "ui", "ux", "color", "palette", "animation", "design", "minimalism", "figma",
+            "typography", "تصميم", "الواجهات", "ألوان", "أنيميشن", "جرافيك", "ذوق",
         ],
     ),
     (
@@ -39,14 +39,15 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
         [
             "vibe coding", "system design", "hosting", "security", "audit", "supabase",
             "vercel", "nextjs", "next.js", "capacitor", "database", "backend", "github",
-            "برمجة", "أمان", "ثغرات", "استضافة", "تطبيق", "كود", "docker", "ssl", "cors",
+            "python", "javascript", "typescript", "api", "برمجة", "أمان", "ثغرات",
+            "استضافة", "تطبيق", "كود", "docker", "ssl", "cors",
         ],
     ),
     (
         "الذكاء الاصطناعي والوكلاء والأتمتة",
         [
-            "claude", "chatgpt", "openai", "codex", "mcp", "agent", "n8n", "automation",
-            "whisper", "prompt", "ai", "higgsfield", "davinci", "muse", "remotion",
+            "claude", "chatgpt", "openai", "codex", "gemini", "mcp", "agent", "n8n", "automation",
+            "whisper", "prompt", "ai", "llm", "ollama", "davinci", "remotion",
             "ذكاء اصطناعي", "وكيل", "وكلاء", "أتمتة", "برومبت", "مونتاج",
         ],
     ),
@@ -54,88 +55,86 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
         "التسويق وصناعة المحتوى وريادة الأعمال",
         [
             "marketing", "seo", "geo", "aeo", "youtube", "monetization", "whatsapp",
-            "ecommerce", "shopify", "business", "تسويق", "محتوى", "مبيعات", "ريادة",
-            "تأسيس شركة", "مايك", "مشاهدات", "متابعين",
+            "ecommerce", "shopify", "business", "startup", "تسويق", "محتوى", "مبيعات",
+            "ريادة", "تأسيس شركة", "مايك", "مشاهدات", "متابعين",
         ],
     ),
     (
         "المطاعم والكافيهات والطبخ",
         [
-            "cafe", "restaurant", "bakery", "pizza", "breakfast", "brunch", "cookie",
+            "cafe", "coffee", "restaurant", "bakery", "pizza", "breakfast", "brunch", "cookie",
             "pasta", "food", "recipe", "مطعم", "كافيه", "فطور", "فطار", "بيتزا",
-            "كرواسون", "وصفة", "مطبخ", "طبخ", "مخبوزات", "بسكوتة",
+            "كرواسون", "وصفة", "مطبخ", "طبخ", "مخبوزات", "قهوة",
         ],
     ),
     (
         "الخروجات والأماكن والسياحة",
         [
-            "dahab", "nuweiba", "zamalek", "cairo", "egypt", "pyramids", "travel",
-            "hotel", "resort", "island", "hidden gem", "خروجة", "خروجات", "سياحة",
-            "دهب", "نويبع", "القاهرة", "الزمالك", "المعادي", "سفر", "مزرعة", "الأزهر",
+            "travel", "hotel", "resort", "island", "beach", "hidden gem", "trip", "tour",
+            "خروجة", "خروجات", "سياحة", "سفر", "فندق", "منتجع", "شاطئ", "رحلة",
         ],
     ),
     (
         "هدايا ورياضة ومتفرقات",
         [
-            "gift", "necklace", "jewelry", "gym", "football", "hat-trick", "هدية",
-            "هدايا", "سلسلة", "لؤلؤ", "رياضة", "تمارين", "جيم", "كرة",
+            "gift", "necklace", "jewelry", "gym", "workout", "football", "sport", "هدية",
+            "هدايا", "رياضة", "تمارين", "جيم", "كرة",
         ],
     ),
 ]
 
-CURATED_PLACES: list[dict[str, str]] = [
-    {"match": "ratios", "name": "Ratios Underground Bakery", "subtitle": "مخبز وفطور — المعادي، القاهرة", "query": "Ratios Bakery Maadi Cairo"},
-    {"match": "riva lounge", "name": "Riva Lounge Cafe", "subtitle": "كافيه ومطعم على النيل — الزمالك، القاهرة", "query": "Riva Lounge Zamalek Cairo"},
-    {"match": "bascota", "name": "Bascota (بسكوتة) — المتحف المصري", "subtitle": "كافيه وأجواء فنية — التحرير، وسط البلد", "query": "Egyptian Museum Tahrir Square Cairo"},
-    {"match": "bali island", "name": "Bali Island Zamalek", "subtitle": "مطعم بإحاطة مائية — الزمالك، القاهرة", "query": "Bali Island Zamalek Cairo"},
-    {"match": "breadfastbythepyramids", "name": "Breadfast by the Pyramids", "subtitle": "مطعم بإطلالة على الأهرامات — الجيزة", "query": "Breadfast by the Pyramids Giza"},
-    {"match": "cairoma", "name": "Cairoma Italian Cuisine", "subtitle": "مطعم إيطالي — وسط البلد، القاهرة", "query": "Cairoma Restaurant Downtown Cairo"},
-    {"match": "granita", "name": "Granita — حديقة الأزهر", "subtitle": "كافيه ومطعم — حديقة الأزهر، القاهرة", "query": "Granita Al Azhar Park Cairo"},
-    {"match": "lavender_cairo", "name": "Lavender Restaurant & Lounge", "subtitle": "مطعم ولاونج — الزمالك والتجمع الخامس", "query": "Lavender Lounge Zamalek Cairo"},
-    {"match": "papa demo", "name": "Papa Demo Pizza", "subtitle": "مطعم بيتزا إيطالية — عباس العقاد، مدينة نصر", "query": "Papa Demo Abbas El Akkad Nasr City Cairo"},
-    {"match": "ralph", "name": "Ralph's German Bakery", "subtitle": "مخبز وفطور — دهب، جنوب سيناء", "query": "Ralph's German Bakery Dahab Egypt"},
-    {"match": "tim's munch", "name": "Tim's Munch", "subtitle": "فطور وبانكيك على الممشى — دهب", "query": "Tim's Munch Dahab Egypt"},
-    {"match": "schoenemann", "name": "Schoenemann's Cafe", "subtitle": "كافيه وفطور على البحر — دهب", "query": "Schoenemann's Cafe Dahab Egypt"},
-    {"match": "theplanetxdahab", "name": "The Planet X Dahab", "subtitle": "كافيه بإطلالة بحرية بانورامية — دهب", "query": "The Planet X Dahab Egypt"},
-    {"match": "beit_karim", "name": "Beit Karim", "subtitle": "كافيه بوهيمي على الشاطئ — دهب", "query": "Beit Karim Dahab Egypt"},
-    {"match": "coffee.and.cotton", "name": "Coffee & Cotton Cafe", "subtitle": "قهوة مختصة ومساحة عمل — دهب", "query": "Coffee and Cotton Dahab Egypt"},
-    {"match": "shanti_restaurant", "name": "Shanti Restaurant Dahab", "subtitle": "برانش ووجبات صحية — دهب", "query": "Shanti Restaurant Dahab Egypt"},
-    {"match": "beit theresa", "name": "Beit Theresa", "subtitle": "إقامة ومكان مميز — دهب، مصر", "query": "Beit Theresa Dahab Egypt"},
-    {"match": "fjord club", "name": "Fjord Club Resort", "subtitle": "منتجع 4 نجوم وملاعب ومزرعة — نويبع", "query": "Fjord Club Nuweiba Egypt"},
-    {"match": "شجيع", "name": "مزرعة شجيع", "subtitle": "خروجة ريفية وفطار مفتوح — طريق الإسماعيلية", "query": "مزرعة شجيع طريق مصر الإسماعيلية"},
-    {"match": "عبد الظاهر", "name": "ورشة عبد الظاهر لتجليد الكتب (1936)", "subtitle": "حرفة تجليد الكتب اليدوي — خلف الجامع الأزهر", "query": "Abdel Zaher Bookbinding El Azhar Cairo"},
-    {"match": "hidden jo", "name": "HIDDEN JO", "subtitle": "مخيم وجلسات شتوية — بدر الجديدة، الأردن", "query": "Badr Al Jadidah Amman Jordan"},
-    {"match": "maison69store", "name": "Maison 69 Store", "subtitle": "متجر ومكان غير تقليدي — القاهرة", "query": "Maison 69 Cairo Egypt"},
-    {"match": "la viennoise", "name": "La Viennoise", "subtitle": "مكان مميز — القاهرة", "query": "La Viennoise Cairo Egypt"},
-    {"match": "boatupclub", "name": "Boat Up Club — Island Hopping", "subtitle": "رحلات بحرية وجزيرة طويلة — البحر الأحمر", "query": "Tawila Island Red Sea Egypt"},
-]
+_IGNORED_TOOL_DOMAINS = {
+    "instagram.com", "www.instagram.com",
+    "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com", "fb.watch",
+    "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+    "tiktok.com", "www.tiktok.com", "vm.tiktok.com",
+    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "t.co",
+    "bit.ly", "linktr.ee", "tinyurl.com",
+    "maps.google.com", "www.google.com", "google.com", "maps.app.goo.gl", "goo.gl", "maps.apple.com",
+    "wa.me", "whatsapp.com", "www.whatsapp.com", "t.me", "telegram.me",
+    "linkedin.com", "www.linkedin.com", "snapchat.com", "threads.net",
+}
 
-CURATED_TOOLS: list[dict[str, str]] = [
-    {"match": "lemo opuscar", "name": "Lemo Opuscar (Claude Code)", "subtitle": "99 أسلوب موشن جرافيك وشرح فيديو بالكود (21k+ نجمة GitHub)", "url": "https://github.com/search?q=Lemo+Opuscar"},
-    {"match": "metamuse", "name": "Meta Muse AI Agent", "subtitle": "وكيل ذكاء اصطناعي مجاني من Meta", "url": "https://muse.ai"},
-    {"match": "/insights", "name": "Claude Code /insights + CLAUDE.md", "subtitle": "تحليل المحادثات واستخراج قواعد دائمة لتوفير التوكنز", "url": "https://docs.anthropic.com"},
-    {"match": "flow plan", "name": "Flow Plan", "subtitle": "خريطة تفاعلية لهيكل الكود لمطوري الـ Vibe Coding", "url": "https://github.com/search?q=flow+plan"},
-    {"match": "zernio", "name": "Zernio (MCP Social Connector)", "subtitle": "ربط ونشر وأتمتة السوشيال ميديا مع Claude وCodex", "url": "https://zernio.com"},
-    {"match": "perplexity", "name": "Claude Connectors (Perplexity / Firecrawl / PostHog / Playwright / Composio)", "subtitle": "أقوى 5 موصّلات لـ Claude لأصحاب المتاجر والأتمتة", "url": "https://composio.dev"},
-    {"match": "character studio", "name": "Character Studio", "subtitle": "إنشاء Character Sheet وتغيير عمر الشخصية مع ثبات الملامح", "url": "https://www.google.com/search?q=Character+Studio+AI"},
-    {"match": "higgsfield", "name": "Higgsfield AI (Seedance 2.5 & Genjutsu)", "subtitle": "تغيير زوايا الكاميرا 360° والإضاءة والملابس من لقطة واحدة", "url": "https://higgsfield.ai"},
-    {"match": "d5 render", "name": "D5 Render — City Tool", "subtitle": "توليد المباني والطرق المحيطة ثلاثية الأبعاد من الخريطة", "url": "https://www.d5render.com"},
-    {"match": "plinth", "name": "Plinth (Blender + UE5)", "subtitle": "تحويل Floor Plan أو ملف 3D إلى لعبة تجوال تفاعلية", "url": "https://www.google.com/search?q=Plinth+3D+Unreal+Blender"},
-    {"match": "capacitor", "name": "Capacitor", "subtitle": "تحويل تطبيقات الويب إلى تطبيقات موبايل Native (iOS/Android)", "url": "https://capacitorjs.com"},
-    {"match": "navigo web", "name": "Navigo Web", "subtitle": "تجربة مبيعات عقارية ثلاثية الأبعاد تفاعلية في المتصفح", "url": "https://www.google.com/search?q=Navigo+Web+Qubit"},
-    {"match": "simam spatial", "name": "Simam Spatial AI + 3D Gaussian Splatting", "subtitle": "تحويل لقطات الدرون لمجسم 3D تفاعلي وبحث مكاني للشقق", "url": "https://www.google.com/search?q=3D+Gaussian+Splatting"},
-    {"match": "superpowers", "name": "5 Claude Code Skills (Superpowers, Impeccable, Humanizer, Grill Me, Karpathy)", "subtitle": "حزمة مهارات تحوّل Claude Code إلى فريق هندسي متكامل", "url": "https://github.com/search?q=Superpowers+Claude+Code"},
-    {"match": "7,000", "name": "Claude Code Security Audit Skill", "subtitle": "فحص ثغرات تطبيقات Vibe Coding والتحقق منها تلقائياً", "url": "https://github.com/search?q=claude+code+security+audit"},
-    {"match": "open montage", "name": "Open Montage", "subtitle": "محرر فيديو محلي مفتوح المصدر يتكامل مع Claude وChatGPT (60k+ نجمة)", "url": "https://github.com/search?q=Open+Montage"},
-    {"match": "the agent builder", "name": "The Agent Builder", "subtitle": "ربط وكيل ذكاء اصطناعي موحد لواتساب وإنستجرام والموقع", "url": "https://www.google.com/search?q=The+Agent+Builder"},
-    {"match": "n8n", "name": "n8n AI Agents + Traces & Skills", "subtitle": "بناء وكلاء ذكاء اصطناعي مع تتبع الخطوات وربط Knowledge", "url": "https://n8n.io"},
-    {"match": "surething", "name": "SureThing AI", "subtitle": "بناء موظف سوشيال ميديا ذكي (Vibe Automation) بدون كود", "url": "https://www.google.com/search?q=SureThing+AI"},
-    {"match": "davinci", "name": "DaVinci Resolve MCP + Remotion", "subtitle": "تحكم Claude في التايم لاين والمونتاج الصوتي والبصري محلياً", "url": "https://github.com/search?q=davinci+resolve+mcp"},
-    {"match": "bullmq", "name": "BullMQ + Backend Indexes", "subtitle": "طوابير المهام الخلفية وفهارس قواعد البيانات لتوسيع تطبيقات Vibe Coding", "url": "https://bullmq.io"},
-    {"match": "supabase", "name": "Vibe Coding Stack (Supabase / Vercel / Clerk / Resend / Sentry / Playwright)", "subtitle": "البنية المتكاملة لإطلاق منتجات SaaS بالذكاء الاصطناعي", "url": "https://supabase.com"},
-    {"match": "جوس 1", "name": "Goose 1 (Design Taste AI Model)", "subtitle": "نموذج ذكاء اصطناعي مدرّب على الذوق الجمالي وتصميم الواجهات", "url": "https://www.google.com/search?q=Goose+1+design+AI"},
-    {"match": "virtual try-on", "name": "Next.js Fashion Virtual Try-On Template", "subtitle": "قالب متجر ملابس بذكاء اصطناعي لتجربة الملابس افتراضياً", "url": "https://nextjs.org"},
-]
+_MAP_URL_RE = re.compile(
+    r"https?://(?:(?:www\.)?google\.[a-z.]+/maps[^\s<>()\"']*|maps\.google\.[a-z.]+[^\s<>()\"']*|maps\.app\.goo\.gl/[^\s<>()\"']+|goo\.gl/maps/[^\s<>()\"']+|maps\.apple\.com/[^\s<>()\"']+)",
+    re.IGNORECASE,
+)
+_REPO_TOOL_RE = re.compile(
+    r"https?://(?:"
+    r"github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|"
+    r"gitlab\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|"
+    r"(?:www\.)?npmjs\.com/package/(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+|"
+    r"pypi\.org/project/[A-Za-z0-9_.-]+|"
+    r"huggingface\.co/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|"
+    r"arxiv\.org/abs/[0-9]+\.[0-9]+(?:v[0-9]+)?"
+    r")",
+    re.IGNORECASE,
+)
+_GENERIC_URL_RE = re.compile(r"https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,})(/[^\s<>()\"']*)?", re.IGNORECASE)
+_LOC_MARKER_RE = re.compile(
+    r"(?:📍|(?:^|[\n|•])\s*(?:location|place|address|المكان|العنوان)\s*[:：])\s*([^\n|•]{3,65})",
+    re.IGNORECASE,
+)
+
+
+def _trim_url(url: str) -> str:
+    return url.rstrip(".,;:!?)]}\"'»")
+
+
+def _clean_place_label_from_map_url(url: str) -> str:
+    m = re.search(r"[?&](?:q|query)=([^&]+)", url)
+    if m:
+        from urllib.parse import unquote_plus
+
+        label = unquote_plus(m.group(1)).strip(" ,")
+        if label and len(label) <= 70:
+            return label
+    m_path = re.search(r"/maps/place/([^/?#]+)", url)
+    if m_path:
+        from urllib.parse import unquote_plus
+
+        return unquote_plus(m_path.group(1)).replace("+", " ").strip()
+    return "Google Maps Pin" if "google" in url.lower() or "goo.gl" in url.lower() else "Apple Maps Pin"
 
 
 def classify_item(item: dict[str, Any]) -> str:
@@ -168,77 +167,102 @@ def make_maps_url(query: str) -> str:
 
 
 def extract_entities_for_item(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """General-purpose extractor for Places (maps URLs & location markers) and Tools (repos, packages, links)."""
     if item.get("status") == "unavailable" or item.get("platform") == "music":
         return []
 
     haystack = " ".join(
         str(item.get(f) or "")
-        for f in ("title", "summary", "caption", "transcript", "owner_name", "owner_username")
+        for f in ("title", "summary", "caption", "transcript", "personal_notes")
     )
-    low = haystack.lower()
+    source_label = item.get("owner_username") or item.get("owner_name") or item.get("platform") or "archive"
     found: list[dict[str, Any]] = []
-    seen_names: set[tuple[str, str]] = set()
+    seen_keys: set[tuple[str, str]] = set()
+    claimed_urls: set[str] = set()
 
-    for p in CURATED_PLACES:
-        if p["match"] in low:
-            key = ("place", p["name"])
-            if key not in seen_names:
-                seen_names.add(key)
-                found.append(
-                    {
-                        "entity_type": "place",
-                        "name": p["name"],
-                        "subtitle": p["subtitle"],
-                        "location_or_url": p["query"],
-                        "maps_url": make_maps_url(p["query"]),
-                    }
-                )
+    def _add(entity_type: str, name: str, subtitle: str, location_or_url: str, maps_url: str = "") -> None:
+        clean_name = name.strip(" .،:-/|")
+        if len(clean_name) < 2:
+            return
+        key = (entity_type, clean_name.lower())
+        if key in seen_keys:
+            return
+        seen_keys.add(key)
+        found.append(
+            {
+                "entity_type": entity_type,
+                "name": clean_name,
+                "subtitle": subtitle,
+                "location_or_url": location_or_url,
+                "maps_url": maps_url,
+            }
+        )
 
-    for t in CURATED_TOOLS:
-        if t["match"] in low:
-            key = ("tool", t["name"])
-            if key not in seen_names:
-                seen_names.add(key)
-                found.append(
-                    {
-                        "entity_type": "tool",
-                        "name": t["name"],
-                        "subtitle": t["subtitle"],
-                        "location_or_url": t["url"],
-                        "maps_url": "",
-                    }
-                )
+    # 1. Google Maps / Apple Maps URLs -> place entities
+    for m in _MAP_URL_RE.finditer(haystack):
+        map_url = _trim_url(m.group(0))
+        claimed_urls.add(map_url.lower())
+        label = _clean_place_label_from_map_url(map_url)
+        _add("place", label, f"رابط خريطة من @{source_label}", map_url, maps_url=map_url)
 
-    # Generic fallback extraction for newly imported items (📍 pin locations & GitHub URLs)
-    for m in re.finditer(r"📍\s*([^\n|•]{3,65})", haystack):
+    # 2. Explicit location markers (📍, Location:, Place:, Address:, المكان:, العنوان:)
+    for m in _LOC_MARKER_RE.finditer(haystack):
         place_name = m.group(1).strip(" .،:-")
-        if len(place_name) >= 3 and not any(place_name.lower() in n.lower() for _, n in seen_names):
-            key = ("place", place_name)
-            seen_names.add(key)
-            found.append(
-                {
-                    "entity_type": "place",
-                    "name": place_name,
-                    "subtitle": f"مستخرج من @{item.get('owner_username') or item.get('platform')}",
-                    "location_or_url": place_name,
-                    "maps_url": make_maps_url(place_name),
-                }
+        if len(place_name) >= 3 and not place_name.lower().startswith("http"):
+            _add(
+                "place",
+                place_name,
+                f"مستخرج من @{source_label}",
+                place_name,
+                maps_url=make_maps_url(place_name),
             )
 
-    for m in re.finditer(r"https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", haystack):
-        repo_url = m.group(0).rstrip(".,)")
-        repo_name = repo_url.split("github.com/")[-1]
-        key = ("tool", repo_name)
-        if key not in seen_names:
-            seen_names.add(key)
-            found.append(
-                {
-                    "entity_type": "tool",
-                    "name": repo_name,
-                    "subtitle": "مستودع GitHub مستخرج تلقائياً",
-                    "location_or_url": repo_url,
-                    "maps_url": "",
-                }
-            )
+    # 3. Developer / AI repo & package URLs -> tool entities
+    for m in _REPO_TOOL_RE.finditer(haystack):
+        tool_url = _trim_url(m.group(0))
+        claimed_urls.add(tool_url.lower())
+        low_u = tool_url.lower()
+        if "github.com/" in low_u:
+            label = tool_url.split("github.com/", 1)[-1].split("/", 2)[:2]
+            name = "/".join(label)
+            subtitle = "مستودع GitHub مستخرج تلقائياً"
+        elif "gitlab.com/" in low_u:
+            label = tool_url.split("gitlab.com/", 1)[-1].split("/", 2)[:2]
+            name = "/".join(label)
+            subtitle = "مستودع GitLab مستخرج تلقائياً"
+        elif "npmjs.com/package/" in low_u:
+            name = tool_url.split("/package/", 1)[-1].strip("/")
+            subtitle = "حزمة npm مستخرجة تلقائياً"
+        elif "pypi.org/project/" in low_u:
+            name = tool_url.split("/project/", 1)[-1].strip("/")
+            subtitle = "حزمة PyPI مستخرجة تلقائياً"
+        elif "huggingface.co/" in low_u:
+            label = tool_url.split("huggingface.co/", 1)[-1].split("/", 2)[:2]
+            name = "/".join(label)
+            subtitle = "نموذج/أداة Hugging Face"
+        else:
+            name = f"arXiv:{tool_url.split('/abs/', 1)[-1].strip('/')}"
+            subtitle = "ورقة بحثية arXiv"
+        _add("tool", name, subtitle, tool_url)
+
+    # 4. Other non-social external HTTPS URLs in captions/notes -> tool/product entities
+    own_url = _trim_url(str(item.get("url") or "")).lower()
+    for m in _GENERIC_URL_RE.finditer(haystack):
+        full_url = _trim_url(m.group(0))
+        low_full = full_url.lower()
+        if low_full == own_url or low_full in claimed_urls:
+            continue
+        if any(low_full.startswith(cu) for cu in claimed_urls):
+            continue
+        domain = m.group(1).lower()
+        bare_domain = domain[4:] if domain.startswith("www.") else domain
+        if domain in _IGNORED_TOOL_DOMAINS or bare_domain in _IGNORED_TOOL_DOMAINS:
+            continue
+        if any(bare_domain.endswith("." + d) for d in _IGNORED_TOOL_DOMAINS):
+            continue
+        path = (m.group(2) or "").rstrip("/")
+        display = bare_domain + (path[:28] if path and path != "/" and len(path) <= 28 else "")
+        claimed_urls.add(low_full)
+        _add("tool", display, f"رابط أداة/موقع من @{source_label}", full_url)
 
     return found

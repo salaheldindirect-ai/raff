@@ -39,16 +39,11 @@ RAW_SYNONYM_GROUPS: list[set[str]] = [
     {"ai", "ذكاء", "اصطناعي", "صناعي"},
     {"breakfast", "brunch", "فطار", "فطور", "افطار"},
     {"restaurant", "restaurants", "cafe", "cafes", "food", "bakery", "pizza", "pasta", "مطعم", "مطاعم", "كافيه", "كافيهات", "اكل", "مخبوزات", "بيتزا", "طبخ", "باستا"},
-    {"dahab", "دهب"},
-    {"zamalek", "زمالك"},
-    {"maadi", "معادي"},
-    {"cairo", "قاهره", "مصر", "egypt"},
-    {"nuweiba", "نويبع"},
     {"coding", "vibe", "code", "dev", "developer", "programming", "software", "nextjs", "supabase", "برمجه", "كود", "تطوير", "تطبيق", "تطبيقات", "موقع", "مواقع", "سوفتوير"},
     {"security", "audit", "ssl", "cors", "https", "vulnerability", "امان", "امن", "ثغره", "ثغرات", "حمايه", "اختراق"},
     {"design", "ui", "ux", "color", "colors", "palette", "palettes", "animation", "تصميم", "الوان", "لون", "واجهات", "انيميشن", "جرافيك", "ذوق"},
     {"video", "editing", "motion", "davinci", "montage", "remotion", "مونتاج", "فيديو", "موشن", "تحرير"},
-    {"3d", "render", "blender", "unreal", "architecture", "real estate", "plinth", "navigo", "عماره", "عقار", "عقارات", "ثري", "معماري"},
+    {"3d", "render", "blender", "unreal", "architecture", "real estate", "عماره", "عقار", "عقارات", "ثري", "معماري"},
     {"agent", "agents", "mcp", "n8n", "automation", "وكيل", "وكلاء", "اتمته", "موظف", "مهارات", "skills"},
     {"marketing", "seo", "geo", "aeo", "youtube", "whatsapp", "business", "تسويق", "محتوي", "يوتيوب", "واتساب", "مبيعات", "اعمال", "رياده"},
     {"hosting", "docker", "aws", "digitalocean", "hostinger", "استضافه", "هوستنج", "سيرفر"},
@@ -79,7 +74,6 @@ def _strip_al(token: str) -> str:
 
 
 # Pre-build normalized synonym lookup
-SYNONYM_GROUPS: list[set[str]] = []
 TERM_TO_SYNONYMS: dict[str, set[str]] = {}
 for grp in RAW_SYNONYM_GROUPS:
     norm_grp: set[str] = set()
@@ -90,7 +84,6 @@ for grp in RAW_SYNONYM_GROUPS:
             stripped = _strip_al(nt)
             if stripped:
                 norm_grp.add(stripped)
-    SYNONYM_GROUPS.append(norm_grp)
     for t in norm_grp:
         TERM_TO_SYNONYMS.setdefault(t, set()).update(norm_grp)
 
@@ -200,6 +193,51 @@ def _contains_term(norm_blob: str, term: str) -> bool:
     return term in norm_blob
 
 
+def _chunked_in_query(
+    conn: sqlite3.Connection,
+    sql_template: str,
+    ids: list[int],
+    chunk_size: int = 400,
+) -> list[sqlite3.Row]:
+    """Execute a SQL query with an IN ({placeholders}) slot safely in chunks."""
+    out: list[sqlite3.Row] = []
+    for i in range(0, len(ids), chunk_size):
+        chunk = ids[i : i + chunk_size]
+        if not chunk:
+            continue
+        placeholders = ",".join("?" for _ in chunk)
+        out.extend(conn.execute(sql_template.format(placeholders=placeholders), chunk).fetchall())
+    return out
+
+
+def _get_fts_candidates(
+    conn: sqlite3.Connection,
+    concepts: list[set[str]],
+    limit: int = 400,
+) -> dict[int, float]:
+    """Retrieve FTS5 candidate IDs and normalized bonus scores."""
+    fts_bonus: dict[int, float] = {}
+    all_expanded: set[str] = set()
+    for c in concepts:
+        all_expanded.update(c)
+    if not all_expanded:
+        return fts_bonus
+    safe_fts = [re.sub(r'["\'()*:]', "", t) for t in all_expanded if len(t) >= 2]
+    if not safe_fts:
+        return fts_bonus
+    expr = " OR ".join(f'"{t}"*' for t in safe_fts[:24])
+    try:
+        fts_rows = conn.execute(
+            "SELECT rowid, bm25(items_fts) AS rank FROM items_fts WHERE items_fts MATCH ? ORDER BY rank ASC LIMIT ?",
+            (expr, limit),
+        ).fetchall()
+        for fr in fts_rows:
+            fts_bonus[int(fr["rowid"])] = max(0.5, 4.0 - abs(float(fr["rank"])) * 0.1)
+    except sqlite3.OperationalError:
+        pass
+    return fts_bonus
+
+
 def deep_search(
     conn: sqlite3.Connection,
     query: str,
@@ -243,19 +281,42 @@ def deep_search(
         params.append(collection_id)
 
     where_sql = f"WHERE {' AND '.join(where)}" if where else ""
-    rows = conn.execute(
-        f"SELECT i.* FROM items i {joins} {where_sql} ORDER BY i.id ASC",
+
+    # Pre-build FTS5 candidates so large archives avoid scanning every row into memory
+    fts_bonus: dict[int, float] = _get_fts_candidates(conn, concepts, limit=400) if concepts else {}
+
+    scoped_count = conn.execute(
+        f"SELECT COUNT(*) FROM items i {joins} {where_sql}",
         params,
-    ).fetchall()
+    ).fetchone()[0]
+
+    rows: list[sqlite3.Row] = []
+    if concepts and scoped_count > 500 and fts_bonus:
+        cand_ids = list(fts_bonus.keys())
+        base_cond = f"AND {' AND '.join(where)}" if where else ""
+        for i in range(0, len(cand_ids), 400):
+            chunk = cand_ids[i : i + 400]
+            ph = ",".join("?" for _ in chunk)
+            rows.extend(
+                conn.execute(
+                    f"SELECT i.* FROM items i {joins} WHERE i.id IN ({ph}) {base_cond} ORDER BY i.id ASC",
+                    (*chunk, *params),
+                ).fetchall()
+            )
+    if not rows:
+        rows = conn.execute(
+            f"SELECT i.* FROM items i {joins} {where_sql} ORDER BY i.id ASC",
+            params,
+        ).fetchall()
 
     if not rows:
         return {"items": [], "entities": [], "terms": primary_terms}
 
     item_ids = [r["id"] for r in rows]
-    placeholders = ",".join("?" for _ in item_ids)
 
-    ent_rows = conn.execute(
-        f"""
+    ent_rows = _chunked_in_query(
+        conn,
+        """
         SELECT e.*, i.url AS source_url, i.platform AS source_platform,
                i.owner_name AS source_owner, i.owner_username AS source_username,
                i.summary AS source_summary
@@ -265,45 +326,27 @@ def deep_search(
         ORDER BY e.id ASC
         """,
         item_ids,
-    ).fetchall()
+    )
 
     ent_by_item: dict[int, list[dict[str, Any]]] = {}
     for er in ent_rows:
         ent_by_item.setdefault(er["item_id"], []).append(dict(er))
 
-    col_rows = conn.execute(
-        f"""
+    col_rows = _chunked_in_query(
+        conn,
+        """
         SELECT ci.item_id, c.id AS collection_id, c.name, c.color
         FROM collection_items ci
         JOIN collections c ON c.id = ci.collection_id
         WHERE ci.item_id IN ({placeholders})
         """,
         item_ids,
-    ).fetchall()
+    )
     col_by_item: dict[int, list[dict[str, Any]]] = {}
     for cr in col_rows:
         col_by_item.setdefault(cr["item_id"], []).append(
             {"id": cr["collection_id"], "name": cr["name"], "color": cr["color"]}
         )
-
-    # FTS5 bonus scores if available
-    fts_bonus: dict[int, float] = {}
-    all_expanded = set()
-    for c in concepts:
-        all_expanded.update(c)
-    if all_expanded:
-        safe_fts = [re.sub(r'["\'()*:]', "", t) for t in all_expanded if len(t) >= 2]
-        if safe_fts:
-            expr = " OR ".join(f'"{t}"*' for t in safe_fts[:24])
-            try:
-                fts_rows = conn.execute(
-                    f"SELECT rowid, bm25(items_fts) AS rank FROM items_fts WHERE items_fts MATCH ? LIMIT 100",
-                    (expr,),
-                ).fetchall()
-                for fr in fts_rows:
-                    fts_bonus[int(fr["rowid"])] = max(0.5, 4.0 - abs(float(fr["rank"])) * 0.1)
-            except sqlite3.OperationalError:
-                pass
 
     scored_items: list[tuple[float, dict[str, Any]]] = []
     for r in rows:

@@ -16,10 +16,10 @@ from backend.database import (
     get_stats,
     init_db,
     list_entities,
-    search_items_fts,
     update_item,
 )
 from backend.exporters import export_json, export_markdown
+from backend.search_engine import deep_search
 from bridge.assistant import ask_vault
 from ingestion.router import ingest_bytes
 
@@ -66,13 +66,14 @@ def cmd_search(args: argparse.Namespace) -> None:
     init_db()
     conn = get_connection()
     try:
-        hits = search_items_fts(
+        res = deep_search(
             conn,
             args.query,
             platform=None if args.platform == "all" else args.platform,
             category=None if args.category == "all" else args.category,
             limit=args.limit,
         )
+        hits = res["items"]
         out = [
             {
                 "id": it["id"],

@@ -1,7 +1,6 @@
 /* =====================================================================
    Raff — Architectural Warm Archive Box Design System
-   Grounded in user's saved UI/UX reels (#31, #36, #57, #81, #82):
-   - 90% Warm Linen & Kraft Brown / 10% Baby Blue Squint-Test Accent
+   - 90% Warm Linen & Kraft Brown / 10% Baby Blue Accent
    - Optional Espresso Dark (via <meta name="color-scheme">) & Sage Palette
    - Zero emojis · 1.5px stroke monochrome icons · Zero redundant sidebar
    ===================================================================== */
@@ -53,7 +52,7 @@
   --box-wall-2: light-dark(#49301F, #2B1D13);
   --box-rim: light-dark(#8B6447, #664934);
 
-  /* 10% Unexpected Accent — Baby Blue (#31 @diego.a.does) */
+  /* 10% Accent — Baby Blue */
   --accent: light-dark(#7CC4F8, #89CCF9);
   --accent-hover: light-dark(#62B6F4, #A4D9FB);
   --accent-ink: light-dark(#14222D, #111B23);
@@ -80,7 +79,7 @@
   --backdrop: light-dark(rgba(26, 18, 12, 0.38), rgba(0, 0, 0, 0.62));
 }
 
-/* Optional 3rd Paper Palette: Sage & Off-White + Terracotta (#31 @diego.a.does) */
+/* Optional Paper Palette: Sage & Off-White + Terracotta */
 :root[data-palette="sage"] {
   --bg: light-dark(#F3F5F0, #131814);
   --paper: light-dark(#FAFBF9, #1B221C);
@@ -816,10 +815,6 @@ button {
 .text-link-btn.muted {
   color: var(--ink-3);
   font-weight: 600;
-}
-
-.sep-dot {
-  color: var(--line-strong);
 }
 
 /* =====================================================================
@@ -1801,51 +1796,6 @@ dialog.sheet-dialog {
   flex-shrink: 0;
 }
 
-.sheet-ai-exec-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 11px;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--paper) 82%, transparent);
-  border: 1px dashed color-mix(in srgb, var(--accent) 38%, var(--line));
-  font-size: 11.5px;
-  color: var(--ink-2);
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.sheet-ai-exec-toggle.is-armed {
-  border-style: solid;
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-
-.sheet-ai-exec-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sheet-ai-exec-badge {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  flex-shrink: 0;
-}
-
-.sheet-ai-exec-toggle.is-armed .sheet-ai-exec-badge {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 .sheet-ai-thread {
   display: flex;
   flex-direction: column;
@@ -2003,11 +1953,11 @@ dialog.sheet-dialog {
   border-radius: 50%;
   border: 2px solid var(--line-strong);
   border-top-color: var(--accent);
-  animation: svSpin 750ms linear infinite;
+  animation: raffSpin 750ms linear infinite;
   flex-shrink: 0;
 }
 
-@keyframes svSpin {
+@keyframes raffSpin {
   to {
     transform: rotate(360deg);
   }
@@ -2356,11 +2306,6 @@ dialog.settings-dialog {
   display: flex;
   flex-direction: column;
   gap: 7px;
-}
-
-.settings-item.is-muted {
-  opacity: 0.48;
-  pointer-events: none;
 }
 
 .ollama-grid {

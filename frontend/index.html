@@ -9,11 +9,11 @@
       var savedScheme = localStorage.getItem("color-scheme");
       var metaEl = document.querySelector('meta[name="color-scheme"]');
       if (metaEl) metaEl.content = savedScheme || "light dark";
-      var savedPalette = localStorage.getItem("sv-palette");
+      var savedPalette = localStorage.getItem("raff-palette") || localStorage.getItem("sv-palette");
       if (savedPalette === "sage" || savedPalette === "linen") {
         document.documentElement.dataset.palette = savedPalette;
       }
-      var savedLang = localStorage.getItem("sv-lang");
+      var savedLang = localStorage.getItem("raff-lang") || localStorage.getItem("sv-lang");
       if (savedLang === "en") {
         document.documentElement.lang = "en";
         document.documentElement.dir = "ltr";
@@ -82,7 +82,7 @@
     </div>
   </header>
 
-  <!-- Main Dynamic Stage (Archive Box / Open Folder / To-Do / Hub / Watch Planner) -->
+  <!-- Main Dynamic Stage (Archive Box / Open Folder / To-Do) -->
   <main id="stage" class="main-stage"></main>
 
   <!-- Slide-Over Reading Sheet Modal Dialog -->

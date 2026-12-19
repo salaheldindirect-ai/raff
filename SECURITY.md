@@ -1,22 +1,26 @@
 # Security & Privacy Policy — Raff (رفّ المحفوظات)
 
-Raff is built **offline-first** and **privacy-by-design** so your saved posts, transcripts, places, notes, and To-Do lists never leave your machine.
+Raff keeps your local archive, database, full-text search, and UI **100% offline on your machine**. When you explicitly trigger an optional AI query, only the queried item or matching snippet is sent to the provider you chose (local Ollama keeps everything offline; external CLIs like `claude`, `codex`, or `gemini` send that prompt to their respective provider).
 
 ## Architecture & Security Guarantees
 
 1. **100% Local Loopback Binding (`127.0.0.1`)**
    - `raff.py serve` binds strictly to `127.0.0.1:8000` by default. It is unreachable from your local Wi-Fi network or the public internet unless you explicitly override `--host`.
-2. **Zero Telemetry, Zero Cloud Accounts, Zero External CDNs**
+2. **Zero Telemetry, Zero Raff Cloud Accounts, Zero External CDNs**
    - All fonts (`Noto Kufi Arabic`, `Noto Sans Arabic`), monochrome SVG icons, SQLite FTS5 index, and frontend assets are bundled locally inside `frontend/`.
    - No analytics, trackers, or third-party scripts are ever loaded.
-3. **Zero API Keys Required for AI Agents (Local `stdio` MCP)**
+3. **Read-Only AI Agent Mode & Prompt-Injection Isolation**
+   - Local CLI bridges (`claude`, `codex`, `opencode`, `gemini`) run strictly in **read-only mode** (`--tools WebSearch,WebFetch` for Claude; `-s read-only` for Codex). Raff never grants auto-approved shell execution (`Bash` / `workspace-write`) to prompts containing untrusted saved captions or transcripts.
+   - All third-party saved fields (`title`, `summary`, `caption`, `transcript`, `entities`) are fenced inside `<untrusted_saved_content>...</untrusted_saved_content>` delimiters with explicit instructions to treat them as untrusted data only.
+   - Install/download commands are always returned as copyable code blocks so you review them before running anything.
+4. **Zero API Keys Required for Local `stdio` MCP**
    - The MCP server (`skill/mcp_server.py`) communicates strictly over local `stdio` with Claude Code, Claude Desktop, OpenAI Codex CLI, Google Antigravity, or OpenCode using your local SQLite database.
-4. **Built-In Defenses**
-   - **SQL Injection Prevention:** Every query in `backend/database.py` uses parameterized SQL statements.
+5. **Built-In Defenses**
+   - **SQL Injection Prevention:** Every query in `backend/database.py` and `backend/search_engine.py` uses parameterized SQL statements with chunked `IN` clauses.
    - **XSS & URL Protocol Sanitization:** All rendered user/archive text passes through `esc()`, and external links are validated by `safeHref()` (`http://` and `https://` only — blocking `javascript:` and `data:` URIs).
    - **Path Traversal Guard:** `/fonts/{filename}` and `/media/{filename}` resolve canonical paths and reject any access outside their strict target directories.
    - **Upload & Zip Bomb Guards:** Uploads are capped at `100 MB` (`HTTP 413`), malformed ZIP/JSON archives return clean `HTTP 400` responses, and ZIP archives are checked before parsing for entry count (`≤ 5,000`), total uncompressed size (`≤ 250 MB`), and unsafe path-traversal entries.
-5. **Personal Data Never Committed**
+6. **Personal Data Never Committed**
    - `.gitignore` excludes `data/`, `media/`, `*.db`, `*.db-wal`, `*.db-shm`, `.venv/`, and generated videos so personal exports stay strictly on your local drive.
 
 ## Reporting a Vulnerability

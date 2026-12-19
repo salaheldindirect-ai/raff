@@ -35,7 +35,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ollama_url": "http://localhost:11434",
     "ollama_model": "llama3.1:8b",
     "whisper_model": "small",
-    "download_video_default": False,
     "rate_limit_delay_min": 5.0,
     "rate_limit_delay_max": 10.0,
 }

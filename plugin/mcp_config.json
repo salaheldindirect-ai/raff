@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "raff": {
-      "command": "<RAFF_PYTHON>",
-      "args": ["<RAFF_MCP_SERVER>"]
-    }
-  }
-}

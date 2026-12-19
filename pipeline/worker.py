@@ -2,24 +2,33 @@
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import random
 import subprocess
 import threading
-import time
 from pathlib import Path
 from typing import Any
-
-import imageio_ffmpeg
-import numpy as np
-import yt_dlp
-from faster_whisper import WhisperModel
 
 from backend.categorizer import classify_item, extract_entities_for_item
 from backend.config import MEDIA_DIR, ensure_dirs, load_settings
 from backend.database import get_connection, upsert_entities, utc_now
 
 logger = logging.getLogger("raff.pipeline")
+
+_MEDIA_MODULES = ("yt_dlp", "faster_whisper", "imageio_ffmpeg", "numpy")
+
+
+def media_deps_available() -> tuple[bool, str]:
+    """Check whether optional heavy media/ML packages are installed without importing them."""
+    missing = [m for m in _MEDIA_MODULES if importlib.util.find_spec(m) is None]
+    if missing:
+        return (
+            False,
+            f"Missing optional media dependencies: {', '.join(missing)}. "
+            "Install them with: pip install -r requirements-media.txt",
+        )
+    return True, ""
 
 
 class MediaPipelineWorker:
@@ -29,7 +38,7 @@ class MediaPipelineWorker:
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
         self._thread: threading.Thread | None = None
-        self._whisper_model: WhisperModel | None = None
+        self._whisper_model: Any = None
         self._whisper_model_name: str | None = None
 
     def start(self) -> None:
@@ -46,14 +55,18 @@ class MediaPipelineWorker:
     def wake(self) -> None:
         self._wake_event.set()
 
-    def _get_whisper(self, model_name: str) -> WhisperModel:
+    def _get_whisper(self, model_name: str) -> Any:
+        from faster_whisper import WhisperModel
+
         if self._whisper_model is None or self._whisper_model_name != model_name:
             self._whisper_model = WhisperModel(model_name, device="cpu", compute_type="int8")
             self._whisper_model_name = model_name
         return self._whisper_model
 
     @staticmethod
-    def _decode_audio_pcm(media_path: Path, ffmpeg_exe: str, sample_rate: int = 16000) -> np.ndarray:
+    def _decode_audio_pcm(media_path: Path, ffmpeg_exe: str, sample_rate: int = 16000) -> Any:
+        import numpy as np
+
         cmd = [
             ffmpeg_exe,
             "-nostdin",
@@ -78,6 +91,26 @@ class MediaPipelineWorker:
 
     def _process_job(self, job: dict[str, Any]) -> None:
         ensure_dirs()
+        ok, err_hint = media_deps_available()
+        if not ok:
+            conn = get_connection()
+            try:
+                conn.execute(
+                    "UPDATE pipeline_jobs SET status='failed', error=?, updated_at=? WHERE id=?",
+                    (err_hint, utc_now(), job["id"]),
+                )
+                conn.execute(
+                    "UPDATE items SET media_status='error', updated_at=? WHERE id=?",
+                    (utc_now(), int(job["item_id"])),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            return
+
+        import imageio_ffmpeg
+        import yt_dlp
+
         settings = load_settings()
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
         item_id = int(job["item_id"])

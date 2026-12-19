@@ -165,13 +165,6 @@ def init_db(db_path: Path | None = None) -> None:
         conn.close()
 
 
-def normalize_arabic_text(text: str) -> str:
-    text = re.sub(r"[\u064B-\u065F\u0670]", "", text)
-    text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
-    text = text.replace("ى", "ي").replace("ة", "ه")
-    return text.strip()
-
-
 def _row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
     if row is None:
         return None
@@ -373,106 +366,6 @@ def list_items(
     ).fetchall()
     items = _attach_item_relations(conn, [dict(r) for r in rows])
     return {"total": int(total), "items": items}
-
-
-def search_items_fts(
-    conn: sqlite3.Connection,
-    query: str,
-    *,
-    platform: str | None = None,
-    category: str | None = None,
-    watched: int | None = None,
-    favorite: int | None = None,
-    highlighted: int | None = None,
-    offline_only: bool = False,
-    collection_id: int | None = None,
-    limit: int = 40,
-) -> list[dict[str, Any]]:
-    tokens = [t for t in re.split(r"\s+", query.strip()) if len(t) >= 1]
-    extra_where: list[str] = []
-    extra_params: list[Any] = []
-    joins = ""
-
-    if platform and platform != "all":
-        extra_where.append("i.platform = ?")
-        extra_params.append(platform)
-    if category and category != "all":
-        extra_where.append("i.category = ?")
-        extra_params.append(category)
-    if watched is not None:
-        extra_where.append("i.watched = ?")
-        extra_params.append(int(watched))
-    if favorite is not None:
-        extra_where.append("i.favorite = ?")
-        extra_params.append(int(favorite))
-    if offline_only:
-        extra_where.append("i.local_media_path != ''")
-    if collection_id is not None:
-        joins = "JOIN collection_items ci ON ci.item_id = i.id"
-        extra_where.append("ci.collection_id = ?")
-        extra_params.append(collection_id)
-
-    extra_sql = (" AND " + " AND ".join(extra_where)) if extra_where else ""
-
-    rows: list[sqlite3.Row] = []
-    if tokens:
-        safe_tokens = [re.sub(r'["\'()*:]', "", t) for t in tokens]
-        safe_tokens = [t for t in safe_tokens if t]
-        if safe_tokens:
-            fts_expr = " OR ".join(f'"{t}"*' for t in safe_tokens)
-            try:
-                rows = conn.execute(
-                    f"""
-                    SELECT i.*, bm25(items_fts) AS rank
-                    FROM items_fts
-                    JOIN items i ON i.id = items_fts.rowid
-                    {joins}
-                    WHERE items_fts MATCH ? {extra_sql}
-                    ORDER BY rank ASC
-                    LIMIT ?
-                    """,
-                    (fts_expr, *extra_params, limit),
-                ).fetchall()
-            except sqlite3.OperationalError:
-                rows = []
-
-    if not rows:
-        # Fallback to normalized LIKE search across Arabic & English fields
-        norm_q = normalize_arabic_text(query).lower()
-        like_pat = f"%{query.strip()}%"
-        all_rows = conn.execute(
-            f"""
-            SELECT i.* FROM items i
-            {joins}
-            WHERE 1=1 {extra_sql}
-            ORDER BY i.id ASC
-            """,
-            extra_params,
-        ).fetchall()
-        matched_rows: list[sqlite3.Row] = []
-        for r in all_rows:
-            blob = " ".join(
-                str(r[f] or "")
-                for f in (
-                    "title",
-                    "owner_name",
-                    "owner_username",
-                    "category",
-                    "summary",
-                    "caption",
-                    "transcript",
-                    "personal_notes",
-                )
-            )
-            if query.lower() in blob.lower() or norm_q in normalize_arabic_text(blob).lower():
-                matched_rows.append(r)
-            elif like_pat.strip("%") and like_pat.strip("%").lower() in blob.lower():
-                matched_rows.append(r)
-            if len(matched_rows) >= limit:
-                break
-        rows = matched_rows
-
-    return _attach_item_relations(conn, [dict(r) for r in rows])
 
 
 def get_item(conn: sqlite3.Connection, item_id: int) -> dict[str, Any] | None:
@@ -733,20 +626,6 @@ def enqueue_job(
         "SELECT * FROM pipeline_jobs WHERE id = ?", (cur.lastrowid,)
     ).fetchone()
     return dict(row)
-
-
-def list_jobs(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        """
-        SELECT j.*, i.title, i.owner_username, i.url
-        FROM pipeline_jobs j
-        JOIN items i ON i.id = j.item_id
-        ORDER BY j.id DESC
-        LIMIT ?
-        """,
-        (limit,),
-    ).fetchall()
-    return [dict(r) for r in rows]
 
 
 def get_stats(

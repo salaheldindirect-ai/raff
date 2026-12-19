@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import json
-from pathlib import Path
 from typing import Any
 import zipfile
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
-from backend.categorizer import CATEGORY_ORDER, extract_entities_for_item
+from backend.categorizer import extract_entities_for_item
 from backend.config import (
     FRONTEND_DIR,
     MEDIA_DIR,
@@ -37,7 +36,6 @@ from backend.database import (
     list_collections,
     list_entities,
     list_items,
-    list_jobs,
     list_todos,
     remove_item_from_collection,
     update_entity,
@@ -48,14 +46,22 @@ from backend.database import (
 from backend.exporters import export_json, export_markdown
 from bridge.assistant import ask_about_item, ask_vault, list_ollama_models
 from ingestion.router import ingest_bytes, ingest_urls_text
-from pipeline.worker import pipeline_worker
+from pipeline.worker import media_deps_available, pipeline_worker
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     ensure_dirs()
     init_db()
-    pipeline_worker.start()
+    conn = get_connection()
+    try:
+        pending = conn.execute(
+            "SELECT COUNT(*) FROM pipeline_jobs WHERE status IN ('queued', 'running')"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    if pending > 0:
+        pipeline_worker.start()
     try:
         yield
     finally:
@@ -126,9 +132,7 @@ def api_stats(
 ):
     conn = get_connection()
     try:
-        stats = get_stats(conn, platform=platform, collection_id=collection_id)
-        stats["category_order"] = CATEGORY_ORDER
-        return stats
+        return get_stats(conn, platform=platform, collection_id=collection_id)
     finally:
         conn.close()
 
@@ -209,7 +213,6 @@ def api_ask_about_item(item_id: int, payload: dict[str, Any] = Body(...)):
     if not question:
         raise HTTPException(status_code=400, detail="question is required")
     agent = payload.get("agent")
-    allow_actions = bool(payload.get("allow_actions", False))
     history = payload.get("history") if isinstance(payload.get("history"), list) else []
     lang = payload.get("lang") or "ar"
     conn = get_connection()
@@ -219,49 +222,11 @@ def api_ask_about_item(item_id: int, payload: dict[str, Any] = Body(...)):
             item_id,
             question,
             agent_override=agent,
-            allow_actions=allow_actions,
             history=history,
             lang=lang,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    finally:
-        conn.close()
-
-
-@app.post("/api/items/bulk")
-def api_bulk_action(payload: dict[str, Any] = Body(...)):
-    item_ids = [int(x) for x in (payload.get("item_ids") or [])]
-    action = payload.get("action")
-    if not item_ids or not action:
-        raise HTTPException(status_code=400, detail="item_ids and action are required")
-
-    conn = get_connection()
-    try:
-        affected = 0
-        if action in ("mark_watched", "mark_unwatched"):
-            val = 1 if action == "mark_watched" else 0
-            for iid in item_ids:
-                if update_item(conn, iid, {"watched": val}):
-                    affected += 1
-        elif action == "queue_download":
-            for iid in item_ids:
-                enqueue_job(conn, iid, "transcribe_and_download")
-                affected += 1
-            pipeline_worker.wake()
-        elif action == "add_to_collection":
-            col_id = int(payload.get("collection_id") or 0)
-            if not col_id:
-                raise HTTPException(status_code=400, detail="collection_id required")
-            affected = add_items_to_collection(conn, col_id, item_ids)
-        elif action == "delete":
-            for iid in item_ids:
-                if delete_item(conn, iid):
-                    affected += 1
-        else:
-            raise HTTPException(status_code=400, detail=f"Unknown bulk action: {action}")
-        conn.commit()
-        return {"ok": True, "action": action, "affected": affected}
     finally:
         conn.close()
 
@@ -530,17 +495,11 @@ def api_delete_todo(todo_id: int):
         conn.close()
 
 
-@app.get("/api/jobs")
-def api_list_jobs():
-    conn = get_connection()
-    try:
-        return {"jobs": list_jobs(conn)}
-    finally:
-        conn.close()
-
-
 @app.post("/api/items/{item_id}/queue")
 def api_queue_item(item_id: int, payload: dict[str, Any] = Body(default={})):
+    ok, err_hint = media_deps_available()
+    if not ok:
+        raise HTTPException(status_code=503, detail=err_hint)
     action = payload.get("action") or "transcribe_and_download"
     conn = get_connection()
     try:
@@ -548,6 +507,7 @@ def api_queue_item(item_id: int, payload: dict[str, Any] = Body(default={})):
             raise HTTPException(status_code=404, detail="Item not found")
         job = enqueue_job(conn, item_id, action=action)
         conn.commit()
+        pipeline_worker.start()
         pipeline_worker.wake()
         return job
     finally:

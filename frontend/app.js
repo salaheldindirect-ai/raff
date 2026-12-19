@@ -49,8 +49,6 @@ const I18N = {
     home_sub: "كل منصة منفصلة في فولدرها الخاص. المس الفولدر ليطلع لفوق واضغط لفتحه.",
     readout_default: "مرّر على أي فولدر ليطلع لفوق · اسحب ملف ZIP فوق الفولدر مباشرة · أو اضغط Ctrl+V للصق رابط سريع",
     offline_mcp: "أوفلاين 100% · MCP متصل",
-    daily_badge: "من أرشيفك اليوم",
-    daily_open: "افتح الورقة",
     daily_add_todo: "+ للتودو",
     pick_random_btn: "اقترح لي عنصر",
     minutes_short: "د",
@@ -88,11 +86,7 @@ const I18N = {
     bucket_watch: "فيديوهات للمشاهدة",
     todo_empty_title: "قائمة التودو فارغة حالياً",
     todo_empty_desc: "أضف مهمة من الأعلى أو افتح أي عنصر من أرشيفك واضغط «إضافة للتودو».",
-    hub_title: "الفهرس المستخرج تلقائياً",
-    hub_places: "الأماكن والمطاعم",
-    hub_tools: "الأدوات و GitHub",
     maps_open: "خريطة",
-    planner_title: "خطة المشاهدة حسب وقتك",
     planner_minutes: "دقيقة",
     cmd_tab_search: "بحث عميق",
     cmd_tab_ai: "اسأل المكتبة (MCP)",
@@ -149,8 +143,6 @@ const I18N = {
     home_sub: "Every platform stays isolated in its own folder. Hover to lift, click to open.",
     readout_default: "Hover any folder to lift it · Drop ZIP/JSON right onto a folder · Press Ctrl+V anywhere to save a link",
     offline_mcp: "100% Offline · MCP Ready",
-    daily_badge: "From your archive",
-    daily_open: "Open Sheet",
     daily_add_todo: "+ To-Do",
     pick_random_btn: "Pick One",
     minutes_short: "m",
@@ -188,11 +180,7 @@ const I18N = {
     bucket_watch: "To Watch",
     todo_empty_title: "Your To-Do folder is clear",
     todo_empty_desc: "Add an item above or open any saved card and click 'Add to To-Do'.",
-    hub_title: "Extracted Places & Tools",
-    hub_places: "Places & Cafes",
-    hub_tools: "Tools & GitHub",
     maps_open: "Maps",
-    planner_title: "Time-Boxed Watch Planner",
     planner_minutes: "min",
     cmd_tab_search: "Deep Search",
     cmd_tab_ai: "Ask Vault (MCP)",
@@ -244,8 +232,8 @@ const I18N = {
 };
 
 const state = {
-  lang: localStorage.getItem("sv-lang") === "en" ? "en" : "ar",
-  palette: localStorage.getItem("sv-palette") === "sage" ? "sage" : "linen",
+  lang: (localStorage.getItem("raff-lang") || localStorage.getItem("sv-lang")) === "en" ? "en" : "ar",
+  palette: (localStorage.getItem("raff-palette") || localStorage.getItem("sv-palette")) === "sage" ? "sage" : "linen",
   scheme: localStorage.getItem("color-scheme") || "system", // system | light | dark
   view: "box", // box | folder | todo
   activeFolderId: null,
@@ -269,11 +257,9 @@ const state = {
   draftAgent: "auto",
   draftOllamaUrl: "http://localhost:11434",
   draftOllamaModel: "llama3.1:8b",
-  activeSheetItem: null,
   lastAiContext: "",
-  sheetAiThreads: new Map(), // itemId -> [{role, content, mode_used, allow_actions, copyable_prompt}]
+  sheetAiThreads: new Map(), // itemId -> [{role, content, mode_used, copyable_prompt}]
   sheetAiAgent: "auto",
-  sheetAiAllowActions: false,
   sheetAiBusy: false,
 };
 
@@ -398,8 +384,8 @@ function smartItemHeadline(item) {
 function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.hidden = false;
-  clearTimeout(window.__svToast);
-  window.__svToast = setTimeout(() => {
+  clearTimeout(window.__raffToast);
+  window.__raffToast = setTimeout(() => {
     toastEl.hidden = true;
   }, 2800);
 }
@@ -543,7 +529,7 @@ function applyPalette(palette) {
   state.palette = palette === "sage" ? "sage" : "linen";
   document.documentElement.dataset.palette = state.palette;
   try {
-    localStorage.setItem("sv-palette", state.palette);
+    localStorage.setItem("raff-palette", state.palette);
   } catch {}
   syncThemeControls();
 }
@@ -1585,12 +1571,11 @@ function renderSheetAiThreadHtml(itemId) {
         return `<div class="sheet-ai-turn-user" dir="auto">${esc(turn.content)}</div>`;
       }
       const modeLbl = turn.mode_used || "ai";
-      const execTag = turn.allow_actions ? (isEn ? " · EXEC" : " · تنفيذ") : "";
       return `
         <div class="sheet-ai-turn-bot">
           <div class="sheet-ai-bot-meta">
             <span>${esc(isEn ? "AI Reply" : "رد المساعد")}</span>
-            <span class="mono-ref" dir="ltr">${esc(modeLbl)}${esc(execTag)}</span>
+            <span class="mono-ref" dir="ltr">${esc(modeLbl)}</span>
           </div>
           <div class="sheet-ai-bot-body">${renderAiMarkdown(turn.content)}</div>
           <div class="sheet-ai-bot-actions">
@@ -1612,13 +1597,9 @@ function renderSheetAiThreadHtml(itemId) {
       <div class="sheet-ai-loading">
         <span class="sheet-ai-spinner" aria-hidden="true"></span>
         <span>${esc(
-          state.sheetAiAllowActions
-            ? isEn
-              ? "Agent is researching & executing your request on this item..."
-              : "الوكيل يبحث وينفّذ طلبك حول هذا الفيديو..."
-            : isEn
-              ? "Asking local AI agent about this item..."
-              : "جارٍ تحليل الفيديو وسؤال الوكيل المحلي..."
+          isEn
+            ? "Asking local AI agent about this item..."
+            : "جارٍ تحليل الفيديو وسؤال الوكيل المحلي..."
         )}</span>
       </div>
     `
@@ -1649,8 +1630,6 @@ function renderSheetAiBox(item) {
         "لخّص أهم الخطوات والنصائح العملية من الفيديو",
       ];
 
-  const armed = state.sheetAiAllowActions;
-
   return `
     <section class="sheet-ai-box" aria-label="Ask AI about this item">
       <div class="sheet-ai-head">
@@ -1663,8 +1642,8 @@ function renderSheetAiBox(item) {
             </div>
             <div class="sheet-ai-sub">${esc(
               isEn
-                ? "Reads the full transcript, links & tools — ask or run installs"
-                : "يقرأ التفريغ الكامل والأدوات — اسأله، هات الروابط، أو نزّل المكتبة"
+                ? "Reads full transcript & tools — ask, get links, and copy install commands"
+                : "يقرأ التفريغ الكامل والأدوات — اسأله، هات الروابط، وانسخ أوامر التثبيت"
             )}</div>
           </div>
         </div>
@@ -1691,8 +1670,8 @@ function renderSheetAiBox(item) {
           dir="auto"
           placeholder="${esc(
             isEn
-              ? "Ask about this video, its links, or install..."
-              : "اسأل المساعد عن هذا الفيديو أو اطلب تنزيل الأداة..."
+              ? "Ask about this video, its links, or commands..."
+              : "اسأل عن هذا الفيديو أو اطلب الرابط وأوامر التثبيت..."
           )}"
           ${state.sheetAiBusy ? "disabled" : ""}
         />
@@ -1702,18 +1681,6 @@ function renderSheetAiBox(item) {
         </button>
       </form>
 
-      <label id="sheet-ai-exec-label" class="sheet-ai-exec-toggle ${armed ? "is-armed" : ""}">
-        <span class="sheet-ai-exec-left">
-          <input id="sheet-ai-exec-cb" type="checkbox" ${armed ? "checked" : ""} />
-          <span>${esc(
-            isEn
-              ? "Allow agent to run commands & install locally"
-              : "السماح للوكيل بالتنفيذ والتنزيل على جهازي"
-          )}</span>
-        </span>
-        <span class="sheet-ai-exec-badge">${armed ? (isEn ? "EXEC ON" : "تنفيذ مفعّل") : isEn ? "READ-ONLY" : "بحث فقط"}</span>
-      </label>
-
       <div id="sheet-ai-thread" class="sheet-ai-thread">${renderSheetAiThreadHtml(item.id)}</div>
     </section>
   `;
@@ -1721,8 +1688,6 @@ function renderSheetAiBox(item) {
 
 function wireSheetAiBox(item) {
   const agentSel = document.getElementById("sheet-ai-agent");
-  const execCb = document.getElementById("sheet-ai-exec-cb");
-  const execLabel = document.getElementById("sheet-ai-exec-label");
   const form = document.getElementById("sheet-ai-form");
   const input = document.getElementById("sheet-ai-input");
   const sendBtn = document.getElementById("sheet-ai-send");
@@ -1802,23 +1767,6 @@ function wireSheetAiBox(item) {
     state.sheetAiAgent = agentSel.value;
   });
 
-  execCb?.addEventListener("change", () => {
-    state.sheetAiAllowActions = execCb.checked;
-    if (execLabel) {
-      execLabel.classList.toggle("is-armed", state.sheetAiAllowActions);
-      const badge = execLabel.querySelector(".sheet-ai-exec-badge");
-      if (badge) {
-        badge.textContent = state.sheetAiAllowActions
-          ? state.lang === "en"
-            ? "EXEC ON"
-            : "تنفيذ مفعّل"
-          : state.lang === "en"
-            ? "READ-ONLY"
-            : "بحث فقط";
-      }
-    }
-  });
-
   const submitQuestion = async (rawQ) => {
     const q = rawQ.trim();
     if (!q || state.sheetAiBusy) return;
@@ -1843,7 +1791,6 @@ function wireSheetAiBox(item) {
         body: JSON.stringify({
           question: q,
           agent: state.sheetAiAgent,
-          allow_actions: state.sheetAiAllowActions,
           history: historyPayload,
           lang: state.lang,
         }),
@@ -1852,7 +1799,6 @@ function wireSheetAiBox(item) {
         role: "assistant",
         content: res.answer || "",
         mode_used: res.mode_used || "ai",
-        allow_actions: Boolean(res.allow_actions),
         copyable_prompt: res.copyable_agent_prompt || "",
       });
       state.sheetAiThreads.set(item.id, thread);
@@ -1891,7 +1837,6 @@ function wireSheetAiBox(item) {
    ===================================================================== */
 async function openItemSheet(itemId) {
   const item = await api(`/api/items/${itemId}`);
-  state.activeSheetItem = item;
 
   const title = item.title || item.owner_name || item.owner_username || `#${item.id}`;
   const author = item.owner_username ? `@${item.owner_username}` : item.owner_name || item.platform;
@@ -2023,7 +1968,7 @@ async function openItemSheet(itemId) {
   document.getElementById("sheet-highlight-btn")?.addEventListener("click", async () => {
     const nextVal = !item.highlighted;
     const selectedText = window.getSelection()?.toString()?.trim() || "";
-    const updated = await api(`/api/items/${item.id}`, {
+    await api(`/api/items/${item.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2031,7 +1976,6 @@ async function openItemSheet(itemId) {
         highlight_text: nextVal && selectedText ? selectedText : item.highlight_text || "",
       }),
     });
-    state.activeSheetItem = updated;
     await refreshMeta();
     if (state.view === "folder") await reloadActiveFolderData();
     renderCurrentView();
@@ -2175,8 +2119,8 @@ async function runCmdSearch() {
   if (!q) {
     box.innerHTML = `<div class="dialog-hint" style="text-align:center;padding:18px 8px;">${esc(
       state.lang === "en"
-        ? "Type keywords (e.g. 'Dahab breakfast', 'motion', 'Remotion') to deep-search transcripts."
-        : "اكتب كلمة بحث (مثل: فطار دهب، موشن، Remotion) للبحث العميق داخل التفريغ الصوتي."
+        ? "Type keywords (e.g. 'motion', 'Remotion', 'cafe') to deep-search transcripts."
+        : "اكتب كلمة بحث (مثل: موشن، Remotion، كافيه) للبحث العميق داخل التفريغ الصوتي."
     )}</div>`;
     return;
   }
@@ -2426,7 +2370,7 @@ async function init() {
   document.getElementById("lang-toggle").addEventListener("click", () => {
     state.lang = state.lang === "ar" ? "en" : "ar";
     try {
-      localStorage.setItem("sv-lang", state.lang);
+      localStorage.setItem("raff-lang", state.lang);
     } catch {}
     applyLanguage();
     syncThemeControls();
@@ -2468,7 +2412,7 @@ async function init() {
     btn.addEventListener("click", () => {
       state.lang = btn.dataset.langBtn === "en" ? "en" : "ar";
       try {
-        localStorage.setItem("sv-lang", state.lang);
+        localStorage.setItem("raff-lang", state.lang);
       } catch {}
       applyLanguage();
       syncThemeControls();

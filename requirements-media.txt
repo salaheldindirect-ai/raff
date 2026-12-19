@@ -1,0 +1,7 @@
+# Optional heavy media download & Whisper transcription dependencies (~1 GB).
+# Install only if you want offline video downloading & local audio transcription:
+#   pip install -r requirements-media.txt
+yt-dlp>=2025.1.1
+faster-whisper>=1.1.0
+imageio-ffmpeg>=0.5.1
+numpy>=1.26.0
