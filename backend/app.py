@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections import deque
 from contextlib import asynccontextmanager
 import json
+import threading
+import time
 from typing import Any
+from urllib.parse import urlparse
 import zipfile
 
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from backend.categorizer import extract_entities_for_item
 from backend.config import (
@@ -44,9 +48,67 @@ from backend.database import (
     upsert_entities,
 )
 from backend.exporters import export_json, export_markdown
+from backend.schemas import (
+    AssistantAskRequest,
+    CollectionCreate,
+    CollectionItemsAdd,
+    EntityPatch,
+    ItemAskRequest,
+    ItemPatch,
+    QueueItemRequest,
+    SettingsPatch,
+    TodoCreate,
+    TodoPatch,
+    UrlsIngestRequest,
+)
 from bridge.assistant import ask_about_item, ask_vault, list_ollama_models
 from ingestion.router import ingest_bytes, ingest_urls_text
 from pipeline.worker import media_deps_available, pipeline_worker
+
+_ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_MUTATING_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
+_CSP_HEADER = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+)
+
+_AI_RATE_LIMIT = 10
+_AI_RATE_WINDOW_SEC = 60.0
+_AI_REQ_TIMES: deque[float] = deque()
+_AI_RATE_LOCK = threading.Lock()
+_AI_SEMAPHORE = threading.BoundedSemaphore(2)
+
+
+def _reset_ai_rate_limiter() -> None:
+    """Reset the in-memory AI rate limiter (used by automated tests)."""
+    with _AI_RATE_LOCK:
+        _AI_REQ_TIMES.clear()
+
+
+def _check_ai_rate_limit() -> None:
+    now = time.monotonic()
+    with _AI_RATE_LOCK:
+        while _AI_REQ_TIMES and (now - _AI_REQ_TIMES[0]) > _AI_RATE_WINDOW_SEC:
+            _AI_REQ_TIMES.popleft()
+        if len(_AI_REQ_TIMES) >= _AI_RATE_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many AI requests. Please wait a minute before trying again.",
+            )
+        _AI_REQ_TIMES.append(now)
+
+
+def _parse_host_header(host_header: str) -> tuple[str, int | None]:
+    raw = (host_header or "").strip()
+    if not raw:
+        return "", None
+    parsed = urlparse(f"//{raw}")
+    try:
+        port = parsed.port
+    except ValueError:
+        return "", None
+    return (parsed.hostname or "").lower(), port
 
 
 @asynccontextmanager
@@ -71,6 +133,43 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Raff — رفّ المحفوظات", version="2.2.0", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def security_guard_middleware(request: Request, call_next):
+    host_name, host_port = _parse_host_header(request.headers.get("host", ""))
+    if host_name not in _ALLOWED_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": "Forbidden Host header."})
+
+    if request.method in _MUTATING_METHODS:
+        sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
+        if sec_fetch and sec_fetch not in ("same-origin", "none"):
+            return JSONResponse(status_code=403, content={"detail": "Cross-site request blocked."})
+
+        origin = (request.headers.get("origin") or "").strip()
+        if origin:
+            op = urlparse(origin)
+            try:
+                o_port = op.port
+            except ValueError:
+                return JSONResponse(status_code=403, content={"detail": "Invalid Origin header."})
+            o_host = (op.hostname or "").lower()
+            default_h_port = 80 if op.scheme == "http" else (443 if op.scheme == "https" else None)
+            effective_o_port = o_port if o_port is not None else default_h_port
+            effective_h_port = host_port if host_port is not None else default_h_port
+            if (
+                op.scheme not in ("http", "https")
+                or o_host not in _ALLOWED_HOSTS
+                or effective_o_port != effective_h_port
+            ):
+                return JSONResponse(status_code=403, content={"detail": "Cross-origin request blocked."})
+
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = _CSP_HEADER
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 @app.get("/")
 def serve_index():
     return FileResponse(FRONTEND_DIR / "index.html")
@@ -79,6 +178,11 @@ def serve_index():
 @app.get("/styles.css")
 def serve_css():
     return FileResponse(FRONTEND_DIR / "styles.css", media_type="text/css")
+
+
+@app.get("/theme-init.js")
+def serve_theme_init():
+    return FileResponse(FRONTEND_DIR / "theme-init.js", media_type="application/javascript")
 
 
 @app.get("/app.js")
@@ -182,10 +286,10 @@ def api_get_item(item_id: int):
 
 
 @app.patch("/api/items/{item_id}")
-def api_patch_item(item_id: int, payload: dict[str, Any] = Body(...)):
+def api_patch_item(item_id: int, payload: ItemPatch):
     conn = get_connection()
     try:
-        item = update_item(conn, item_id, payload)
+        item = update_item(conn, item_id, payload.model_dump(exclude_none=True))
         if not item:
             raise HTTPException(status_code=404, detail="Item not found")
         conn.commit()
@@ -208,27 +312,29 @@ def api_delete_item(item_id: int):
 
 
 @app.post("/api/items/{item_id}/ask")
-def api_ask_about_item(item_id: int, payload: dict[str, Any] = Body(...)):
-    question = (payload.get("question") or "").strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="question is required")
-    agent = payload.get("agent")
-    history = payload.get("history") if isinstance(payload.get("history"), list) else []
-    lang = payload.get("lang") or "ar"
+def api_ask_about_item(item_id: int, payload: ItemAskRequest):
+    _check_ai_rate_limit()
+    if not _AI_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="AI assistant is busy handling other requests. Please retry shortly.",
+        )
     conn = get_connection()
     try:
+        history = [{"role": t.role, "content": t.content} for t in payload.history]
         return ask_about_item(
             conn,
             item_id,
-            question,
-            agent_override=agent,
+            payload.question,
+            agent_override=payload.agent,
             history=history,
-            lang=lang,
+            lang=payload.lang,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     finally:
         conn.close()
+        _AI_SEMAPHORE.release()
 
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB safety guard
@@ -266,14 +372,13 @@ async def api_ingest_upload(
 
 
 @app.post("/api/ingest/urls")
-def api_ingest_urls(payload: dict[str, Any] = Body(...)):
-    text = (payload.get("text") or "").strip()
-    platform = payload.get("platform") or "auto"
+def api_ingest_urls(payload: UrlsIngestRequest):
+    text = payload.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="text is required")
     conn = get_connection()
     try:
-        return ingest_urls_text(conn, text, platform_hint=platform)
+        return ingest_urls_text(conn, text, platform_hint=payload.platform)
     finally:
         conn.close()
 
@@ -303,10 +408,10 @@ def api_list_entities(
 
 
 @app.patch("/api/entities/{entity_id}")
-def api_patch_entity(entity_id: int, payload: dict[str, Any] = Body(...)):
+def api_patch_entity(entity_id: int, payload: EntityPatch):
     conn = get_connection()
     try:
-        ent = update_entity(conn, entity_id, payload)
+        ent = update_entity(conn, entity_id, payload.model_dump(exclude_none=True))
         conn.commit()
         if not ent:
             raise HTTPException(status_code=404, detail="Entity not found")
@@ -381,8 +486,8 @@ def api_list_collections(platform: str | None = Query(default=None)):
 
 
 @app.post("/api/collections")
-def api_create_collection(payload: dict[str, Any] = Body(...)):
-    name = (payload.get("name") or "").strip()
+def api_create_collection(payload: CollectionCreate):
+    name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Collection name is required")
     conn = get_connection()
@@ -390,8 +495,8 @@ def api_create_collection(payload: dict[str, Any] = Body(...)):
         col = create_collection(
             conn,
             name=name,
-            description=payload.get("description") or "",
-            color=payload.get("color") or "#C24E2A",
+            description=payload.description,
+            color=payload.color,
         )
         conn.commit()
         return col
@@ -413,11 +518,10 @@ def api_delete_collection(collection_id: int):
 
 
 @app.post("/api/collections/{collection_id}/items")
-def api_add_collection_items(collection_id: int, payload: dict[str, Any] = Body(...)):
-    item_ids = [int(x) for x in (payload.get("item_ids") or [])]
+def api_add_collection_items(collection_id: int, payload: CollectionItemsAdd):
     conn = get_connection()
     try:
-        added = add_items_to_collection(conn, collection_id, item_ids)
+        added = add_items_to_collection(conn, collection_id, payload.item_ids)
         conn.commit()
         return {"ok": True, "added": added}
     finally:
@@ -448,8 +552,8 @@ def api_list_todos(
 
 
 @app.post("/api/todos")
-def api_create_todo(payload: dict[str, Any] = Body(...)):
-    title = (payload.get("title") or "").strip()
+def api_create_todo(payload: TodoCreate):
+    title = payload.title.strip()
     if not title:
         raise HTTPException(status_code=400, detail="Todo title is required")
     conn = get_connection()
@@ -457,11 +561,11 @@ def api_create_todo(payload: dict[str, Any] = Body(...)):
         todo = create_todo(
             conn,
             title=title,
-            bucket=payload.get("bucket") or "watch",
-            item_id=payload.get("item_id"),
-            entity_id=payload.get("entity_id"),
-            url=payload.get("url") or "",
-            ref_label=payload.get("ref_label") or "",
+            bucket=payload.bucket,
+            item_id=payload.item_id,
+            entity_id=payload.entity_id,
+            url=payload.url,
+            ref_label=payload.ref_label,
         )
         conn.commit()
         return todo
@@ -470,10 +574,10 @@ def api_create_todo(payload: dict[str, Any] = Body(...)):
 
 
 @app.patch("/api/todos/{todo_id}")
-def api_patch_todo(todo_id: int, payload: dict[str, Any] = Body(...)):
+def api_patch_todo(todo_id: int, payload: TodoPatch):
     conn = get_connection()
     try:
-        todo = update_todo(conn, todo_id, payload)
+        todo = update_todo(conn, todo_id, payload.model_dump(exclude_none=True))
         conn.commit()
         if not todo:
             raise HTTPException(status_code=404, detail="Todo not found")
@@ -496,16 +600,15 @@ def api_delete_todo(todo_id: int):
 
 
 @app.post("/api/items/{item_id}/queue")
-def api_queue_item(item_id: int, payload: dict[str, Any] = Body(default={})):
+def api_queue_item(item_id: int, payload: QueueItemRequest = Body(default=QueueItemRequest())):
     ok, err_hint = media_deps_available()
     if not ok:
         raise HTTPException(status_code=503, detail=err_hint)
-    action = payload.get("action") or "transcribe_and_download"
     conn = get_connection()
     try:
         if not get_item(conn, item_id):
             raise HTTPException(status_code=404, detail="Item not found")
-        job = enqueue_job(conn, item_id, action=action)
+        job = enqueue_job(conn, item_id, action=payload.action)
         conn.commit()
         pipeline_worker.start()
         pipeline_worker.wake()
@@ -515,18 +618,25 @@ def api_queue_item(item_id: int, payload: dict[str, Any] = Body(default={})):
 
 
 @app.post("/api/assistant/ask")
-def api_assistant_ask(payload: dict[str, Any] = Body(...)):
-    question = (payload.get("question") or "").strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="question is required")
-    mode = payload.get("mode")
-    platform = payload.get("platform")
-    lang = payload.get("lang") or "ar"
+def api_assistant_ask(payload: AssistantAskRequest):
+    _check_ai_rate_limit()
+    if not _AI_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="AI assistant is busy handling other requests. Please retry shortly.",
+        )
     conn = get_connection()
     try:
-        return ask_vault(conn, question, mode_override=mode, platform=platform, lang=lang)
+        return ask_vault(
+            conn,
+            payload.question,
+            mode_override=payload.mode,
+            platform=payload.platform,
+            lang=payload.lang,
+        )
     finally:
         conn.close()
+        _AI_SEMAPHORE.release()
 
 
 @app.get("/api/settings")
@@ -538,8 +648,8 @@ def api_get_settings():
 
 
 @app.patch("/api/settings")
-def api_patch_settings(payload: dict[str, Any] = Body(...)):
-    updated = save_settings(payload)
+def api_patch_settings(payload: SettingsPatch):
+    updated = save_settings(payload.model_dump(exclude_none=True))
     return {
         "settings": updated,
         "available_clis": detect_available_clis(),
@@ -548,7 +658,10 @@ def api_patch_settings(payload: dict[str, Any] = Body(...)):
 
 @app.get("/api/settings/ollama-models")
 def api_ollama_models(url: str | None = Query(default=None)):
-    return list_ollama_models(url)
+    try:
+        return list_ollama_models(url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/export/markdown")

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.categorizer import classify_item, extract_entities_for_item
-from backend.database import upsert_entities, upsert_item
+from backend.database import restore_raff_backup, upsert_entities, upsert_item
 from ingestion.facebook import (
     find_facebook_saved_zip_entries,
     parse_facebook_html,
@@ -147,6 +147,15 @@ def ingest_bytes(
 
     elif low.endswith(".json"):
         data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+        if (
+            isinstance(data, dict)
+            and isinstance(data.get("items"), list)
+            and any(k in data for k in ("extracted_entities", "todos", "collection_items"))
+        ):
+            restored = restore_raff_backup(conn, data)
+            restored["format"] = "raff_backup"
+            restored["filename"] = filename
+            return restored
         if isinstance(data, dict) and any(
             k in data for k in ("items", "saved_items", "saved_saved_media", "saved_saved_music")
         ):

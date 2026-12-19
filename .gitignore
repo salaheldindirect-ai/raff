@@ -1,3 +1,7 @@
+# Environment secrets (never commit!)
+.env
+.env.*
+
 # Personal vault data & offline media (never commit user exports!)
 data/
 media/

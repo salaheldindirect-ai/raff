@@ -881,3 +881,217 @@ def get_random_unwatched(
     if not row:
         return None
     return _attach_item_relations(conn, [dict(row)])[0]
+
+
+def restore_raff_backup(conn: sqlite3.Connection, data: dict[str, Any]) -> dict[str, Any]:
+    """Restore a full raff-backup.json snapshot preserving items, flags, collections, entities, and todos."""
+    now = utc_now()
+    imported = 0
+    updated = 0
+    skipped = 0
+    item_id_map: dict[int, int] = {}
+
+    for raw in data.get("items") or []:
+        if not isinstance(raw, dict):
+            skipped += 1
+            continue
+        canonical = (raw.get("canonical_url") or raw.get("url") or "").strip()
+        if not canonical:
+            skipped += 1
+            continue
+        payload = {**raw, "canonical_url": canonical, "url": raw.get("url") or canonical}
+        new_id, action = upsert_item(conn, payload)
+        # Preserve explicit user-owned flags and highlight text on restore
+        conn.execute(
+            """
+            UPDATE items
+            SET watched = ?, favorite = ?, highlighted = ?, highlight_text = ?,
+                personal_notes = CASE WHEN ? != '' THEN ? ELSE personal_notes END,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                int(bool(raw.get("watched", 0))),
+                int(bool(raw.get("favorite", 0))),
+                int(bool(raw.get("highlighted", 0))),
+                str(raw.get("highlight_text") or ""),
+                str(raw.get("personal_notes") or ""),
+                str(raw.get("personal_notes") or ""),
+                now,
+                new_id,
+            ),
+        )
+        if raw.get("id") is not None:
+            try:
+                item_id_map[int(raw["id"])] = new_id
+            except (TypeError, ValueError):
+                pass
+        if action == "inserted":
+            imported += 1
+        elif action == "updated":
+            updated += 1
+        else:
+            skipped += 1
+
+    # Restore collections (dedup by name)
+    col_id_map: dict[int, int] = {}
+    collections_restored = 0
+    for col in data.get("collections") or []:
+        if not isinstance(col, dict):
+            continue
+        cname = str(col.get("name") or "").strip()
+        if not cname:
+            continue
+        existing_col = conn.execute("SELECT id FROM collections WHERE name = ?", (cname,)).fetchone()
+        if existing_col:
+            new_cid = int(existing_col["id"])
+        else:
+            created = create_collection(
+                conn,
+                name=cname,
+                description=str(col.get("description") or ""),
+                color=str(col.get("color") or "#8B6447"),
+            )
+            new_cid = int(created["id"])
+            collections_restored += 1
+        if col.get("id") is not None:
+            try:
+                col_id_map[int(col["id"])] = new_cid
+            except (TypeError, ValueError):
+                pass
+
+    # Restore collection_items links
+    for link in data.get("collection_items") or []:
+        if not isinstance(link, dict):
+            continue
+        try:
+            old_cid = int(link["collection_id"])
+            old_iid = int(link["item_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        new_cid = col_id_map.get(old_cid)
+        new_iid = item_id_map.get(old_iid)
+        if new_cid and new_iid:
+            conn.execute(
+                "INSERT OR IGNORE INTO collection_items (collection_id, item_id, added_at) VALUES (?, ?, ?)",
+                (new_cid, new_iid, str(link.get("added_at") or now)),
+            )
+
+    # Restore extracted_entities preserving completed & notes
+    entities_restored = 0
+    ent_id_map: dict[int, int] = {}
+    for ent in data.get("extracted_entities") or []:
+        if not isinstance(ent, dict):
+            continue
+        try:
+            old_iid = int(ent["item_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        new_iid = item_id_map.get(old_iid)
+        if not new_iid:
+            continue
+        etype = str(ent.get("entity_type") or "")
+        ename = str(ent.get("name") or "").strip()
+        if not etype or not ename:
+            continue
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO extracted_entities
+                (item_id, entity_type, name, subtitle, location_or_url, maps_url, completed, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_iid,
+                etype,
+                ename,
+                str(ent.get("subtitle") or ""),
+                str(ent.get("location_or_url") or ""),
+                str(ent.get("maps_url") or ""),
+                int(bool(ent.get("completed", 0))),
+                str(ent.get("notes") or ""),
+                str(ent.get("created_at") or now),
+            ),
+        )
+        if cur.rowcount > 0:
+            entities_restored += 1
+            new_eid = int(cur.lastrowid)
+        else:
+            existing_ent = conn.execute(
+                "SELECT id FROM extracted_entities WHERE item_id = ? AND entity_type = ? AND name = ?",
+                (new_iid, etype, ename),
+            ).fetchone()
+            new_eid = int(existing_ent["id"]) if existing_ent else 0
+            if new_eid:
+                conn.execute(
+                    "UPDATE extracted_entities SET completed = ?, notes = ? WHERE id = ?",
+                    (int(bool(ent.get("completed", 0))), str(ent.get("notes") or ""), new_eid),
+                )
+        if ent.get("id") is not None and new_eid:
+            try:
+                ent_id_map[int(ent["id"])] = new_eid
+            except (TypeError, ValueError):
+                pass
+
+    # Restore todos (dedup by title + bucket + ref_label)
+    todos_restored = 0
+    for td in data.get("todos") or []:
+        if not isinstance(td, dict):
+            continue
+        t_title = str(td.get("title") or "").strip()
+        if not t_title:
+            continue
+        bucket = str(td.get("bucket") or "watch")
+        if bucket not in ("places", "tools", "watch"):
+            bucket = "watch"
+        ref_label = str(td.get("ref_label") or "")
+        existing_td = conn.execute(
+            "SELECT id FROM todos WHERE title = ? AND bucket = ? AND ref_label = ?",
+            (t_title, bucket, ref_label),
+        ).fetchone()
+        mapped_iid = None
+        if td.get("item_id") is not None:
+            try:
+                mapped_iid = item_id_map.get(int(td["item_id"]))
+            except (TypeError, ValueError):
+                mapped_iid = None
+        mapped_eid = None
+        if td.get("entity_id") is not None:
+            try:
+                mapped_eid = ent_id_map.get(int(td["entity_id"]))
+            except (TypeError, ValueError):
+                mapped_eid = None
+        if existing_td:
+            conn.execute(
+                "UPDATE todos SET done = ?, url = ?, item_id = ?, entity_id = ?, updated_at = ? WHERE id = ?",
+                (int(bool(td.get("done", 0))), str(td.get("url") or ""), mapped_iid, mapped_eid, now, existing_td["id"]),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO todos (title, bucket, item_id, entity_id, url, ref_label, done, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    t_title,
+                    bucket,
+                    mapped_iid,
+                    mapped_eid,
+                    str(td.get("url") or ""),
+                    ref_label,
+                    int(bool(td.get("done", 0))),
+                    str(td.get("created_at") or now),
+                    now,
+                ),
+            )
+            todos_restored += 1
+
+    conn.commit()
+    return {
+        "parsed_total": len(data.get("items") or []),
+        "imported": imported,
+        "updated": updated,
+        "skipped": skipped,
+        "collections_restored": collections_restored,
+        "entities_restored": entities_restored,
+        "todos_restored": todos_restored,
+    }
