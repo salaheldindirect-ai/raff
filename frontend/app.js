@@ -49,6 +49,23 @@ const I18N = {
     home_sub: "كل منصة منفصلة في فولدرها الخاص. المس الفولدر ليطلع لفوق واضغط لفتحه.",
     readout_default: "مرّر على أي فولدر ليطلع لفوق · اسحب ملف ZIP فوق الفولدر مباشرة · أو اضغط Ctrl+V للصق رابط سريع",
     offline_mcp: "أوفلاين 100% · MCP متصل",
+    offline_browser: "أوفلاين 100% · حفظ محلي في المتصفح",
+    install_app: "تثبيت",
+    sg_browser: "خزنة المتصفح والربط بالديسكتوب",
+    browser_vault_desc: "جميع محفوظاتك وملاحظاتك مخزّنة محلياً داخل هذا المتصفح فقط (صفر سحابة، صفر تتبّع). يمكنك تصدير نسخة JSON متوافقة مع نسخة الديسكتوب (Python + MCP).",
+    load_demo_title: "تحميل بيانات تجريبية",
+    load_demo_sub: "استيراد أمثلة آمنة لتجربة الفولدرات والبحث",
+    load_demo_btn: "تحميل",
+    desktop_mcp_title: "نسخة الديسكتوب + MCP",
+    desktop_mcp_sub: "لربط Claude Code وCodex وتفريغ الصوت أوفلاين",
+    open_github: "GitHub ↗",
+    clear_vault_title: "مسح خزنة المتصفح",
+    clear_vault_sub: "يحذف البيانات المحلية داخل هذا المتصفح فقط",
+    clear_vault_btn: "مسح",
+    demo_banner_text: "تصفح محلي آمن داخل هذا المتصفح — بياناتك لا تغادر جهازك أبداً.",
+    handoff_copy: "نسخ السياق",
+    handoff_share: "مشاركة",
+    cmd_tab_ai_browser: "ملخص ومساعدة",
     daily_add_todo: "+ للتودو",
     pick_random_btn: "اقترح لي عنصر",
     minutes_short: "د",
@@ -143,6 +160,23 @@ const I18N = {
     home_sub: "Every platform stays isolated in its own folder. Hover to lift, click to open.",
     readout_default: "Hover any folder to lift it · Drop ZIP/JSON right onto a folder · Press Ctrl+V anywhere to save a link",
     offline_mcp: "100% Offline · MCP Ready",
+    offline_browser: "100% Offline · Browser Vault",
+    install_app: "Install",
+    sg_browser: "Browser Vault & Desktop Sync",
+    browser_vault_desc: "All your saves and notes stay privately inside this browser (zero cloud, zero tracking). Export JSON anytime to sync with the Desktop Python + MCP app.",
+    load_demo_title: "Load Demo Archive",
+    load_demo_sub: "Import safe sample saves to explore folders & search",
+    load_demo_btn: "Load",
+    desktop_mcp_title: "Desktop + MCP Edition",
+    desktop_mcp_sub: "Connect Claude Code / Codex & transcribe audio offline",
+    open_github: "GitHub ↗",
+    clear_vault_title: "Clear Browser Vault",
+    clear_vault_sub: "Deletes local data stored inside this browser only",
+    clear_vault_btn: "Clear",
+    demo_banner_text: "Private local vault inside this browser — your data never leaves your device.",
+    handoff_copy: "Copy Prompt",
+    handoff_share: "Share",
+    cmd_tab_ai_browser: "Brief & Handoff",
     daily_add_todo: "+ To-Do",
     pick_random_btn: "Pick One",
     minutes_short: "m",
@@ -390,7 +424,63 @@ function showToast(msg) {
   }, 2800);
 }
 
+function legacyCopy(text) {
+  const prev = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand("copy");
+  } finally {
+    field.remove();
+    prev?.focus?.({ preventScroll: true });
+  }
+}
+
+async function copyTextWithFeedback(text, btn, okMsg) {
+  if (!text) return false;
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } else {
+      ok = legacyCopy(text);
+    }
+  } catch {
+    ok = legacyCopy(text);
+  }
+  if (ok) {
+    if (btn) {
+      btn.setAttribute("data-copied", "true");
+      clearTimeout(btn.__copyTimer);
+      btn.__copyTimer = setTimeout(() => btn.removeAttribute("data-copied"), 1800);
+    }
+    showToast(okMsg || (state.lang === "en" ? "Copied" : "تم النسخ"));
+  } else {
+    showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
+  }
+  return ok;
+}
+
+function isBrowserMode() {
+  return window.RaffAdapter?.mode === "browser";
+}
+
+function buildExternalAiUrl(provider, prompt) {
+  const enc = encodeURIComponent(prompt.length <= 1800 ? prompt : prompt.slice(0, 1800));
+  if (provider === "chatgpt") return `https://chatgpt.com/?q=${enc}`;
+  if (provider === "claude") return `https://claude.ai/new?q=${enc}`;
+  if (provider === "gemini") return `https://gemini.google.com/app?q=${enc}`;
+  return "";
+}
+
 async function api(url, opts = {}) {
+  if (window.RaffAdapter) {
+    return window.RaffAdapter.request(url, opts);
+  }
   const res = await fetch(url, opts);
   if (!res.ok) {
     let detail = res.statusText;
@@ -604,6 +694,10 @@ function applyLanguage() {
   const cmdInp = document.getElementById("cmd-input");
   if (cmdInp) {
     cmdInp.placeholder = t("cmd_placeholder");
+  }
+  const aiTab = document.getElementById("cmd-tab-ai");
+  if (aiTab) {
+    aiTab.textContent = isBrowserMode() ? t("cmd_tab_ai_browser") : t("cmd_tab_ai");
   }
 }
 
@@ -874,7 +968,7 @@ function renderHomeBox() {
           <div class="archive-front-wall">
             <div class="wall-status">
               <span class="status-dot" aria-hidden="true"></span>
-              <span>${esc(t("offline_mcp"))}</span>
+              <span>${esc(isBrowserMode() ? t("offline_browser") : t("offline_mcp"))}</span>
             </div>
             <div class="box-plaque">
               <span>RAFF</span>
@@ -886,6 +980,18 @@ function renderHomeBox() {
         </div>
 
         <div id="hover-readout" class="hover-readout">${esc(t("readout_default"))}</div>
+        ${
+          isBrowserMode() && totalItems === 0
+            ? `
+              <div class="demo-banner">
+                <div class="demo-banner-copy">${esc(t("demo_banner_text"))}</div>
+                <div class="demo-banner-actions">
+                  <button type="button" id="home-load-demo-btn" class="btn-secondary btn-sm">${esc(t("load_demo_title"))}</button>
+                </div>
+              </div>
+            `
+            : ""
+        }
       </section>
     </div>
   `;
@@ -930,6 +1036,21 @@ function renderHomeBox() {
 
   document.getElementById("add-folder-tab")?.addEventListener("click", () => {
     document.getElementById("new-folder-dialog").showModal();
+  });
+
+  document.getElementById("home-load-demo-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await window.RaffAdapter.loadDemoData();
+      await refreshMeta();
+      renderCurrentView();
+      showToast(
+        state.lang === "en"
+          ? `Loaded +${res.imported} demo items`
+          : `تم تحميل ${res.imported} عناصر تجريبية`
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 }
 
@@ -1610,6 +1731,7 @@ function renderSheetAiThreadHtml(itemId) {
 
 function renderSheetAiBox(item) {
   const isEn = state.lang === "en";
+  const browserMode = isBrowserMode();
   const clis = state.availableClis || {};
   const agentOpts = [
     { val: "auto", label: isEn ? "Auto (Best CLI)" : "تلقائي (أفضل وكيل)" },
@@ -1630,6 +1752,18 @@ function renderSheetAiBox(item) {
         "لخّص أهم الخطوات والنصائح العملية من الفيديو",
       ];
 
+  const handoffBarHtml = browserMode
+    ? `
+      <div class="ai-handoff-row" aria-label="Send to external AI">
+        <button type="button" class="ai-handoff-btn is-primary" data-handoff-ai="chatgpt">ChatGPT ↗</button>
+        <button type="button" class="ai-handoff-btn" data-handoff-ai="claude">Claude ↗</button>
+        <button type="button" class="ai-handoff-btn" data-handoff-ai="gemini">Gemini ↗</button>
+        <button type="button" class="ai-handoff-btn" data-handoff-ai="copy">${esc(t("handoff_copy"))}</button>
+        ${typeof navigator.share === "function" ? `<button type="button" class="ai-handoff-btn" data-handoff-ai="share">${esc(t("handoff_share"))}</button>` : ""}
+      </div>
+    `
+    : "";
+
   return `
     <section class="sheet-ai-box" aria-label="Ask AI about this item">
       <div class="sheet-ai-head">
@@ -1641,19 +1775,27 @@ function renderSheetAiBox(item) {
               <span class="sheet-ai-pill">AI</span>
             </div>
             <div class="sheet-ai-sub">${esc(
-              isEn
-                ? "Reads full transcript & tools — ask, get links, and copy install commands"
-                : "يقرأ التفريغ الكامل والأدوات — اسأله، هات الروابط، وانسخ أوامر التثبيت"
+              browserMode
+                ? isEn
+                  ? "Local brief + 1-tap handoff to ChatGPT, Claude, or Gemini"
+                  : "ملخص فوري محلي + إرسال بضغطة واحدة إلى ChatGPT أو Claude أو Gemini"
+                : isEn
+                  ? "Reads full transcript & tools — ask, get links, and copy install commands"
+                  : "يقرأ التفريغ الكامل والأدوات — اسأله، هات الروابط، وانسخ أوامر التثبيت"
             )}</div>
           </div>
         </div>
-        <select id="sheet-ai-agent" class="sheet-ai-agent-select" aria-label="AI Agent">
-          ${agentOpts
-            .map(
-              (o) => `<option value="${o.val}" ${state.sheetAiAgent === o.val ? "selected" : ""}>${esc(o.label)}</option>`
-            )
-            .join("")}
-        </select>
+        ${
+          browserMode
+            ? `<span class="pwa-mode-pill">${esc(isEn ? "AI Handoff" : "إرسال ذكي")}</span>`
+            : `<select id="sheet-ai-agent" class="sheet-ai-agent-select" aria-label="AI Agent">
+                ${agentOpts
+                  .map(
+                    (o) => `<option value="${o.val}" ${state.sheetAiAgent === o.val ? "selected" : ""}>${esc(o.label)}</option>`
+                  )
+                  .join("")}
+              </select>`
+        }
       </div>
 
       <div class="sheet-ai-prompts">
@@ -1681,6 +1823,8 @@ function renderSheetAiBox(item) {
         </button>
       </form>
 
+      ${handoffBarHtml}
+
       <div id="sheet-ai-thread" class="sheet-ai-thread">${renderSheetAiThreadHtml(item.id)}</div>
     </section>
   `;
@@ -1698,40 +1842,29 @@ function wireSheetAiBox(item) {
     const thread = state.sheetAiThreads.get(item.id) || [];
 
     threadEl.querySelectorAll(".ai-copy-code-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const code = btn.closest(".ai-code-wrap")?.querySelector("pre")?.textContent || "";
-        try {
-          await navigator.clipboard.writeText(code);
-          showToast(state.lang === "en" ? "Command copied" : "تم نسخ الكود");
-        } catch {
-          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
-        }
+        copyTextWithFeedback(code, btn, state.lang === "en" ? "Command copied" : "تم نسخ الكود");
       });
     });
 
     threadEl.querySelectorAll("[data-ai-copy-reply]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const turn = thread[Number(btn.dataset.aiCopyReply)];
         if (!turn) return;
-        try {
-          await navigator.clipboard.writeText(turn.content);
-          showToast(state.lang === "en" ? "Reply copied" : "تم نسخ الإجابة");
-        } catch {
-          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
-        }
+        copyTextWithFeedback(turn.content, btn, state.lang === "en" ? "Reply copied" : "تم نسخ الإجابة");
       });
     });
 
     threadEl.querySelectorAll("[data-ai-copy-prompt]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const turn = thread[Number(btn.dataset.aiCopyPrompt)];
         if (!turn?.copyable_prompt) return;
-        try {
-          await navigator.clipboard.writeText(turn.copyable_prompt);
-          showToast(state.lang === "en" ? "Copied prompt for Claude/Codex" : "تم نسخ الأمر لـ Claude / Codex");
-        } catch {
-          showToast(state.lang === "en" ? "Clipboard blocked" : "تعذر النسخ");
-        }
+        copyTextWithFeedback(
+          turn.copyable_prompt,
+          btn,
+          state.lang === "en" ? "Copied prompt for Claude/Codex" : "تم نسخ الأمر لـ Claude / Codex"
+        );
       });
     });
 
@@ -1830,6 +1963,44 @@ function wireSheetAiBox(item) {
       submitQuestion(chip.dataset.sheetAiQuick || "");
     });
   });
+
+  document.querySelectorAll("[data-handoff-ai]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const target = btn.dataset.handoffAi;
+      const defaultQ =
+        state.lang === "en"
+          ? "Summarize this saved post, explain any tools/places mentioned, and give official links."
+          : "لخّص هذا المنشور المحفوظ واشرح الأدوات أو الأماكن المذكورة فيه مع روابطها الرسمية.";
+      const typed = input?.value?.trim() || defaultQ;
+      const prompt = window.RaffAdapter.buildAiHandoffPrompt(item, typed, state.lang);
+
+      if (target === "copy") {
+        await copyTextWithFeedback(
+          prompt,
+          btn,
+          state.lang === "en" ? "Context copied — paste into any AI" : "تم نسخ السياق — الصقه في أي برنامج ذكاء اصطناعي"
+        );
+        return;
+      }
+      if (target === "share") {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: item.title || "Raff", text: prompt });
+          } catch {}
+        }
+        return;
+      }
+      const aiUrl = buildExternalAiUrl(target, prompt);
+      if (aiUrl) {
+        await copyTextWithFeedback(
+          prompt,
+          btn,
+          state.lang === "en" ? `Copied backup & opening ${target}` : `تم نسخ السياق وفتح ${target}`
+        );
+        window.open(aiUrl, "_blank", "noopener,noreferrer");
+      }
+    });
+  });
 }
 
 /* =====================================================================
@@ -1905,7 +2076,7 @@ async function openItemSheet(itemId) {
           : ""
       }
       ${
-        item.platform !== "music" && !mediaFile && safeHref(item.url)
+        !isBrowserMode() && item.platform !== "music" && !mediaFile && safeHref(item.url)
           ? `<button type="button" id="sheet-queue-offline-btn" class="filter-chip">${state.lang === "en" ? "Download & Transcribe Offline" : "تحميل وتفريغ أوفلاين"}</button>`
           : ""
       }
@@ -2238,11 +2409,12 @@ async function runCmdAiAsk() {
       </div>
     `;
 
-    document.getElementById("cmd-copy-ctx")?.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(state.lastAiContext);
-        showToast(state.lang === "en" ? "Context copied for Claude / Codex / Antigravity" : "تم نسخ السياق جاهزاً لوكيلك الذكي");
-      } catch {}
+    document.getElementById("cmd-copy-ctx")?.addEventListener("click", (ev) => {
+      copyTextWithFeedback(
+        state.lastAiContext,
+        ev.currentTarget,
+        state.lang === "en" ? "Context copied for Claude / Codex / Antigravity" : "تم نسخ السياق جاهزاً لوكيلك الذكي"
+      );
     });
 
     box.querySelectorAll("[data-cmd-open]").forEach((b) => {
@@ -2327,6 +2499,19 @@ async function refreshOllamaModels() {
 }
 
 async function openSettingsModal() {
+  const browserMode = isBrowserMode();
+  const serverAiSec = document.getElementById("settings-server-ai");
+  const browserSec = document.getElementById("settings-browser-info");
+  const persistBadge = document.getElementById("pwa-persist-badge");
+  const saveBtn = document.getElementById("save-settings-btn");
+
+  if (serverAiSec) serverAiSec.hidden = browserMode;
+  if (browserSec) browserSec.hidden = !browserMode;
+  if (saveBtn) saveBtn.hidden = browserMode;
+  if (persistBadge) {
+    persistBadge.textContent = window.RaffAdapter?.isPersistent ? "Persistent IDB" : "IndexedDB";
+  }
+
   const data = await api("/api/settings");
   state.settings = data.settings || {};
   state.availableClis = data.available_clis || {};
@@ -2338,13 +2523,44 @@ async function openSettingsModal() {
   document.getElementById("setting-ollama-model").value = state.draftOllamaModel;
   syncThemeControls();
   document.getElementById("settings-dialog").showModal();
-  if (state.draftMode === "ollama") refreshOllamaModels();
+  if (!browserMode && state.draftMode === "ollama") refreshOllamaModels();
 }
 
 /* =====================================================================
    Bootstrap & Event Wiring
    ===================================================================== */
 async function init() {
+  if (window.RaffAdapter) {
+    await window.RaffAdapter.init();
+  }
+
+  // Register offline Service Worker in browser/PWA mode
+  if (isBrowserMode() && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  // Standard cross-browser install prompt (no volatile navigator.install)
+  let deferredInstallPrompt = null;
+  const installBtn = document.getElementById("install-pwa-btn");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installBtn) installBtn.hidden = false;
+  });
+  installBtn?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } catch {}
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installBtn) installBtn.hidden = true;
+  });
+
   wireNativeDialogs();
   applyLanguage();
   syncThemeControls();
@@ -2449,6 +2665,55 @@ async function init() {
     });
     await closeDialogAnimated(document.getElementById("settings-dialog"));
     showToast(state.lang === "en" ? "Settings saved" : "تم حفظ الإعدادات");
+  });
+
+  document.getElementById("export-md-btn")?.addEventListener("click", () => {
+    window.RaffAdapter?.downloadExport("markdown");
+  });
+  document.getElementById("export-json-btn")?.addEventListener("click", () => {
+    window.RaffAdapter?.downloadExport("json");
+  });
+
+  document.getElementById("load-demo-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await window.RaffAdapter.loadDemoData();
+      await refreshMeta();
+      renderCurrentView();
+      await closeDialogAnimated(document.getElementById("settings-dialog"));
+      showToast(
+        state.lang === "en"
+          ? `Loaded +${res.imported} demo items`
+          : `تم تحميل ${res.imported} عناصر تجريبية`
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  let clearConfirmArmed = false;
+  let clearConfirmTimer;
+  document.getElementById("clear-vault-btn")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    if (!clearConfirmArmed) {
+      clearConfirmArmed = true;
+      btn.textContent = state.lang === "en" ? "Confirm?" : "تأكيد؟";
+      clearConfirmTimer = setTimeout(() => {
+        clearConfirmArmed = false;
+        btn.textContent = t("clear_vault_btn");
+      }, 3500);
+      return;
+    }
+    clearTimeout(clearConfirmTimer);
+    clearConfirmArmed = false;
+    btn.textContent = t("clear_vault_btn");
+    await window.RaffAdapter.clearBrowserVault();
+    state.view = "box";
+    state.activeFolderId = null;
+    state.activeCollectionId = null;
+    await refreshMeta();
+    renderCurrentView();
+    await closeDialogAnimated(document.getElementById("settings-dialog"));
+    showToast(state.lang === "en" ? "Browser vault cleared" : "تم مسح خزنة المتصفح");
   });
 
   document.getElementById("reextract-btn").addEventListener("click", async () => {
@@ -2580,6 +2845,32 @@ async function init() {
 
   await refreshMeta();
   renderCurrentView();
+
+  // Handle Web Share Target query params (Android/PWA Share-to-Raff)
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const sharedParts = [sp.get("share_title"), sp.get("share_text"), sp.get("share_url")]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    if (sharedParts && /https?:\/\//i.test(sharedParts)) {
+      const res = await captureUrlsText(sharedParts, "auto");
+      showToast(
+        res.imported > 0
+          ? state.lang === "en"
+            ? "Shared link saved to Raff"
+            : "تم حفظ الرابط المشارك في رفّ"
+          : state.lang === "en"
+            ? "Shared link already saved"
+            : "الرابط موجود مسبقاً في رفّ"
+      );
+      sp.delete("share_title");
+      sp.delete("share_text");
+      sp.delete("share_url");
+      const cleanQs = sp.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ""}`);
+    }
+  } catch {}
 }
 
 init().catch((err) => {
