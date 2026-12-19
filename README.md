@@ -20,20 +20,9 @@
 
 ---
 
-## Quick Start
+## Quick Start (2 Steps)
 
-### Option 1: Instant Web & Mobile App (PWA — Zero Install)
-
-Open **[https://salaheldindirect-ai.github.io/raff/](https://salaheldindirect-ai.github.io/raff/)** directly in Chrome, Safari, or Edge on your phone or laptop:
-- **100% private in-browser IndexedDB vault** — zero accounts, zero servers, zero tracking, works offline after first visit.
-- **Direct archive import** — drop Instagram/Facebook ZIPs (parses only saved items safely in-browser via `DecompressionStream`), JSON, HTML, YouTube Takeout CSV, or paste links.
-- **Android Share-to-Raff** — install to your home screen and share Reels/links straight into Raff.
-- **1-Tap AI Handoff** — send any saved card's full context directly to **ChatGPT**, **Claude**, **Gemini**, or Copy/Share.
-- **Sync with Desktop** — export/import `raff-backup.json` seamlessly between the Web PWA and the local Python/MCP desktop app.
-
-### Option 2: Desktop Local Server & MCP (Claude Code / Codex / Ollama)
-
-#### Windows (PowerShell)
+### Windows (PowerShell)
 ```powershell
 git clone https://github.com/salaheldindirect-ai/raff.git
 cd raff
@@ -41,7 +30,7 @@ cd raff
 .\run.bat
 ```
 
-#### macOS / Linux
+### macOS / Linux
 ```bash
 git clone https://github.com/salaheldindirect-ai/raff.git
 cd raff

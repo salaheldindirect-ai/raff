@@ -2,19 +2,11 @@
 <html lang="ar" dir="rtl" data-palette="linen">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#49301F" />
-  <meta name="description" content="Raff — Offline-first archive box for saved Instagram, Facebook, and YouTube posts with bilingual search, auto-generated sub-folders, and AI handoff." />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Raff" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <script src="./theme-init.js"></script>
+  <script src="/theme-init.js"></script>
   <title>Raff — رفّ المحفوظات</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body class="paper-texture">
   <!-- Minimal Architectural Single-Row Header (No Redundant Sidebar) -->
@@ -50,11 +42,9 @@
         <button type="button" class="swatch swatch-sage" data-theme-preset="sage" title="سيج وأوف وايت"></button>
       </div>
 
-      <button id="install-pwa-btn" type="button" class="pill-btn install-pill" hidden aria-label="Install Raff App" data-i18n="install_app">تثبيت</button>
-
       <button id="lang-toggle" type="button" class="pill-btn" aria-label="Switch Language">EN</button>
 
-      <button id="open-ai" type="button" class="icon-btn" title="اسأل مكتبتك" aria-label="AI Assistant">
+      <button id="open-ai" type="button" class="icon-btn" title="اسأل مكتبتك عبر MCP" aria-label="AI Assistant">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8L12 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
         </svg>
@@ -247,8 +237,8 @@
           </div>
         </section>
 
-        <!-- Section 2A: AI Assistant & Local Agents (Desktop Server Mode) -->
-        <section id="settings-server-ai" class="settings-group" aria-labelledby="sg-ai">
+        <!-- Section 2: AI Assistant & Local Agents -->
+        <section class="settings-group" aria-labelledby="sg-ai">
           <h2 id="sg-ai" class="settings-group-title" data-i18n="sg_ai">المساعد الذكي والوكلاء</h2>
 
           <div class="settings-item">
@@ -288,40 +278,6 @@
           </div>
         </section>
 
-        <!-- Section 2B: Browser Vault & Desktop MCP Info (Static PWA Mode) -->
-        <section id="settings-browser-info" class="settings-group" hidden aria-labelledby="sg-browser">
-          <div class="field-label-row">
-            <h2 id="sg-browser" class="settings-group-title" data-i18n="sg_browser">خزنة المتصفح والربط بالديسكتوب</h2>
-            <span id="pwa-persist-badge" class="pwa-mode-pill">IndexedDB</span>
-          </div>
-          <p class="dialog-hint" data-i18n="browser_vault_desc">
-            جميع محفوظاتك وملاحظاتك مخزّنة محلياً داخل هذا المتصفح فقط (صفر سحابة، صفر تتبّع). يمكنك تصدير نسخة JSON متوافقة مع نسخة الديسكتوب (Python + MCP).
-          </p>
-          <div class="settings-action-list">
-            <div class="settings-action-row">
-              <div class="settings-action-copy">
-                <div class="settings-action-title" data-i18n="load_demo_title">تحميل بيانات تجريبية</div>
-                <div class="settings-action-sub" data-i18n="load_demo_sub">استيراد أمثلة آمنة لتجربة الفولدرات والبحث</div>
-              </div>
-              <button id="load-demo-btn" type="button" class="btn-secondary btn-sm" data-i18n="load_demo_btn">تحميل</button>
-            </div>
-            <div class="settings-action-row">
-              <div class="settings-action-copy">
-                <div class="settings-action-title" data-i18n="desktop_mcp_title">نسخة الديسكتوب + MCP</div>
-                <div class="settings-action-sub" data-i18n="desktop_mcp_sub">لربط Claude Code وCodex وتفريغ الصوت أوفلاين</div>
-              </div>
-              <a href="https://github.com/salaheldindirect-ai/raff" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm" style="text-decoration:none" data-i18n="open_github">GitHub ↗</a>
-            </div>
-            <div class="settings-action-row">
-              <div class="settings-action-copy">
-                <div class="settings-action-title" data-i18n="clear_vault_title">مسح خزنة المتصفح</div>
-                <div class="settings-action-sub" data-i18n="clear_vault_sub">يحذف البيانات المحلية داخل هذا المتصفح فقط</div>
-              </div>
-              <button id="clear-vault-btn" type="button" class="btn-ghost btn-danger-ghost btn-sm" data-i18n="clear_vault_btn">مسح</button>
-            </div>
-          </div>
-        </section>
-
         <!-- Section 3: Data & Backups -->
         <section class="settings-group" aria-labelledby="sg-data">
           <h2 id="sg-data" class="settings-group-title" data-i18n="sg_data">البيانات والنسخ الاحتياطي</h2>
@@ -331,7 +287,7 @@
                 <div class="settings-action-title" data-i18n="export_md">تصدير Markdown</div>
                 <div class="settings-action-sub" data-i18n="export_md_sub">ملف منظّم متوافق مع Obsidian وNotion</div>
               </div>
-              <button id="export-md-btn" type="button" class="btn-secondary btn-sm" data-i18n="download_btn">تنزيل</button>
+              <a href="/api/export/markdown" class="btn-secondary btn-sm" download data-i18n="download_btn">تنزيل</a>
             </div>
 
             <div class="settings-action-row">
@@ -339,7 +295,7 @@
                 <div class="settings-action-title" data-i18n="export_json">تصدير JSON</div>
                 <div class="settings-action-sub" data-i18n="export_json_sub">نسخة احتياطية كاملة لقاعدة بياناتك</div>
               </div>
-              <button id="export-json-btn" type="button" class="btn-secondary btn-sm" data-i18n="download_btn">تنزيل</button>
+              <a href="/api/export/json" class="btn-secondary btn-sm" download data-i18n="download_btn">تنزيل</a>
             </div>
 
             <div class="settings-action-row">
@@ -361,7 +317,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="./storage-adapter.js"></script>
-  <script src="./app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

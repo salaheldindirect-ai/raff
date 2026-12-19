@@ -18,7 +18,6 @@ from backend.categorizer import extract_entities_for_item
 from backend.config import (
     FRONTEND_DIR,
     MEDIA_DIR,
-    ROOT_DIR,
     detect_available_clis,
     ensure_dirs,
     load_settings,
@@ -189,47 +188,6 @@ def serve_theme_init():
 @app.get("/app.js")
 def serve_js():
     return FileResponse(FRONTEND_DIR / "app.js", media_type="application/javascript")
-
-
-@app.get("/storage-adapter.js")
-def serve_storage_adapter():
-    return FileResponse(FRONTEND_DIR / "storage-adapter.js", media_type="application/javascript")
-
-
-@app.get("/manifest.webmanifest")
-def serve_manifest():
-    return FileResponse(FRONTEND_DIR / "manifest.webmanifest", media_type="application/manifest+json")
-
-
-@app.get("/sw.js")
-def serve_sw():
-    return FileResponse(
-        FRONTEND_DIR / "sw.js",
-        media_type="application/javascript",
-        headers={"Cache-Control": "no-cache"},
-    )
-
-
-@app.get("/icons/{filename}")
-def serve_icon(filename: str):
-    icons_dir = (FRONTEND_DIR / "icons").resolve()
-    icon_file = (icons_dir / filename).resolve()
-    if not icon_file.exists() or icon_file.parent != icons_dir:
-        raise HTTPException(status_code=404, detail="Icon not found")
-    suffix = icon_file.suffix.lower()
-    if suffix == ".svg":
-        return FileResponse(icon_file, media_type="image/svg+xml")
-    if suffix == ".png":
-        return FileResponse(icon_file, media_type="image/png")
-    raise HTTPException(status_code=404, detail="Icon not found")
-
-
-@app.get("/demo_export.json")
-def serve_demo_export():
-    demo_file = (ROOT_DIR / "sample_data" / "demo_export.json").resolve()
-    if not demo_file.exists():
-        raise HTTPException(status_code=404, detail="Demo export not found")
-    return FileResponse(demo_file, media_type="application/json")
 
 
 @app.get("/favicon.ico")

@@ -287,30 +287,6 @@ class RaffSecurityAndRestoreTests(unittest.TestCase):
         self.assertEqual(todos[0]["title"], "Try remotion")
         self.assertEqual(todos[0]["done"], 1)
 
-    def test_pwa_static_routes_and_icon_traversal_guard(self) -> None:
-        routes = [
-            ("/storage-adapter.js", "application/javascript"),
-            ("/manifest.webmanifest", "application/manifest+json"),
-            ("/sw.js", "application/javascript"),
-            ("/icons/icon.svg", "image/svg+xml"),
-            ("/icons/icon-192.png", "image/png"),
-            ("/icons/icon-512.png", "image/png"),
-            ("/icons/icon-maskable-512.png", "image/png"),
-            ("/demo_export.json", "application/json"),
-        ]
-        for path, expected_ct in routes:
-            res = self.client.get(path)
-            self.assertEqual(res.status_code, 200, f"Expected 200 for {path}, got {res.status_code}")
-            self.assertIn(expected_ct, res.headers.get("content-type", ""))
-            self.assertIn("script-src 'self'", res.headers.get("content-security-policy", ""))
-        sw_res = self.client.get("/sw.js")
-        self.assertEqual(sw_res.headers.get("cache-control"), "no-cache")
-        # Ensure traversal on /icons/ is blocked
-        bad_icon = self.client.get("/icons/..%2Findex.html")
-        self.assertEqual(bad_icon.status_code, 404)
-        bad_ext = self.client.get("/icons/secret.txt")
-        self.assertEqual(bad_ext.status_code, 404)
-
 
 if __name__ == "__main__":
     unittest.main()
